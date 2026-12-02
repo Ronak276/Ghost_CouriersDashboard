@@ -377,7 +377,7 @@ export function CouriersPage() {
           {paginated.map((courier) => (
             <div
               key={courier.id}
-              className="rounded-md border border-[#e6dfd6] bg-white p-4"
+              className="ghost-card-hover rounded-md border border-[#e6dfd6] bg-white p-4"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[#211c18]">{courier.fullName}</span>

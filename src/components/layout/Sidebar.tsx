@@ -35,11 +35,11 @@ import { toast } from 'sonner'
 
 export const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutGrid },
+  { label: 'Customers', path: '/customers', icon: Users },
   { label: 'Orders', path: '/orders', icon: Package },
+  { label: 'Partners', path: '/partners', icon: Store },
   { label: 'Live Dispatch', path: '/dispatch', icon: Navigation },
   { label: 'Couriers', path: '/couriers', icon: Bike },
-  { label: 'Partners', path: '/partners', icon: Store },
-  { label: 'Customers', path: '/customers', icon: Users },
   { label: 'Zones & Rates', path: '/zones', icon: MapPin },
   { label: 'Fleet & Gear', path: '/fleet', icon: Wrench },
   { label: 'Payouts', path: '/payouts', icon: Wallet },

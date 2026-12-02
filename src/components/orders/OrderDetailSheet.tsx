@@ -1,4 +1,16 @@
-import { Bike, Clock, MapPin, Package, Phone, Store, User } from 'lucide-react'
+import {
+  Bike,
+  Clock,
+  CreditCard,
+  ExternalLink,
+  FileText,
+  MapPin,
+  Package,
+  Phone,
+  Store,
+  Truck,
+  User,
+} from 'lucide-react'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import {
@@ -134,6 +146,58 @@ export function OrderDetailSheet({
                 {order.courierName ?? 'Assign Courier...'}
               </Button>
             </div>
+          </div>
+
+          {/* Shipday & Fulfillment Telemetry Card */}
+          <div className="space-y-2.5 rounded-md border border-[#e6dfd6] bg-[#fcfbfa] p-3.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-semibold text-[#211c18]">
+                <Truck className="h-3.5 w-3.5 text-[#c83c14]" />
+                Shipday Fulfillment
+              </span>
+              <span className="rounded border border-[#e6dfd6] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#211c18]">
+                {order.shipdayOrderId ? `SD #${order.shipdayOrderId}` : 'Awaiting Shipday Sync'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                <span className="text-[#6a625a]">Restaurant Stage:</span>{' '}
+                <span className="font-semibold uppercase text-[#211c18]">
+                  {order.restaurantStage ?? 'new'}
+                </span>
+              </div>
+              <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                <span className="text-[#6a625a]">Courier Stage:</span>{' '}
+                <span className="font-semibold uppercase text-[#c83c14]">
+                  {order.courierStage ?? 'offered'}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <span className="flex items-center gap-1.5 text-[#6a625a]">
+                <CreditCard className="h-3.5 w-3.5" />
+                {order.paymentMethod ?? 'Card'}
+              </span>
+              {order.trackingLink && (
+                <a
+                  href={order.trackingLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#c83c14] hover:underline"
+                >
+                  Live Tracking <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+            {order.deliveryInstruction && (
+              <div className="flex items-start gap-1.5 border-t border-[#e6dfd6] pt-2 text-[#211c18]">
+                <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c83c14]" />
+                <span>
+                  <span className="font-semibold">Instructions:</span>{' '}
+                  {order.deliveryInstruction}
+                </span>
+              </div>
+            )}
           </div>
 
           <Separator className="bg-[#e6dfd6]" />

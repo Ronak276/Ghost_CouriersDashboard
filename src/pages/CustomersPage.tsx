@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { MoreVertical, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react'
+import { MoreVertical, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { DataToolbar } from '@/components/common/DataToolbar'
 import { DeleteConfirmSheet } from '@/components/common/DeleteConfirmSheet'
 import { KpiCard } from '@/components/common/KpiCard'
@@ -46,7 +46,6 @@ export function CustomersPage() {
     customers,
     zones,
     loadingDb,
-    refreshFromDb,
     addCustomer,
     updateCustomer,
     deleteCustomer,
@@ -135,28 +134,14 @@ export function CustomersPage() {
         icon={Users}
         title="Customers Directory"
         actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void refreshFromDb()}
-              disabled={loadingDb}
-              className="h-9 rounded-md border-[#e6dfd6] bg-white text-xs font-medium text-[#211c18] hover:bg-[#fffaf5]"
-            >
-              <RefreshCw
-                className={`mr-1.5 h-3.5 w-3.5 ${loadingDb ? 'animate-spin' : ''}`}
-              />
-              Sync DB
-            </Button>
-            <Button
-              size="sm"
-              onClick={openCreate}
-              className="h-9 rounded-md bg-[#c83c14] px-3.5 text-xs font-semibold text-white hover:bg-[#a92f0d]"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Add Customer
-            </Button>
-          </>
+          <Button
+            size="sm"
+            onClick={openCreate}
+            className="h-9 rounded-md bg-[#c83c14] px-3.5 text-xs font-semibold text-white hover:bg-[#a92f0d]"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add Customer
+          </Button>
         }
       />
 

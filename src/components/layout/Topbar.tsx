@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Bell, Moon, PanelLeft, Sun } from 'lucide-react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from '@/components/layout/Sidebar'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -41,6 +49,7 @@ export function Topbar({ collapsed, onToggleCollapse }: TopbarProps) {
   const currentNav =
     NAV_ITEMS.find((n) => n.path === location.pathname) ?? NAV_ITEMS[0]
   const pendingOrders = orders.filter((o) => o.status === 'Pending').length
+  const isDashboard = currentNav.path === '/dashboard'
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-[#e6dfd6] bg-white px-6">
@@ -55,9 +64,48 @@ export function Topbar({ collapsed, onToggleCollapse }: TopbarProps) {
           <PanelLeft className="h-4 w-4" />
         </Button>
         <Separator orientation="vertical" className="h-4 bg-[#e6dfd6]" />
-        <span className="text-sm font-semibold text-[#211c18]">
-          {currentNav.label}
-        </span>
+
+        <Breadcrumb>
+          <BreadcrumbList className="text-xs sm:gap-1.5">
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link
+                  to="/dashboard"
+                  className="font-medium text-[#6a625a] hover:text-[#c83c14]"
+                >
+                  Ghost Couriers
+                </Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-[#6a625a]" />
+            {isDashboard ? (
+              <BreadcrumbItem>
+                <BreadcrumbPage className="font-semibold text-[#211c18]">
+                  Dashboard
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            ) : (
+              <>
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  <BreadcrumbLink asChild>
+                    <Link
+                      to="/dashboard"
+                      className="font-medium text-[#6a625a] hover:text-[#c83c14]"
+                    >
+                      Dashboard
+                    </Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden text-[#6a625a] sm:inline-flex" />
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="font-semibold text-[#211c18]">
+                    {currentNav.label}
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            )}
+          </BreadcrumbList>
+        </Breadcrumb>
       </div>
 
       <div className="flex items-center gap-2">

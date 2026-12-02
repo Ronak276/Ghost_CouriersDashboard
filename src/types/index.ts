@@ -30,6 +30,14 @@ export interface Order {
   tipAmount: number
   etaMinutes: number
   status: OrderStatus
+  // Shipday & Live Fulfillment Fields
+  shipdayOrderId?: string
+  trackingLink?: string
+  paymentMethod?: string
+  deliveryInstruction?: string
+  restaurantStage?: string
+  courierStage?: string
+  expectedDeliveryTime?: string
   placedAt: string
   updatedAt: string
 }

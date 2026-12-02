@@ -103,6 +103,11 @@ export function LoginPage() {
           <Shield className="mr-1.5 h-3.5 w-3.5 text-[#c83c14]" />
           Quick Demo Admin Sign-In
         </Button>
+
+        <div className="rounded-md border border-[#e6dfd6] bg-[#fcfbfa] px-3 py-2 text-[11px] text-[#6a625a]">
+          <span className="font-semibold text-[#211c18]">Seeded Admin:</span>{' '}
+          <code>admin@ghostcouriers.com</code> / <code>GhostAdmin@2026</code>
+        </div>
       </form>
 
       <p className="mt-4 text-center text-xs text-[#6a625a]">

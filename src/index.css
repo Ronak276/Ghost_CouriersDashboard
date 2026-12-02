@@ -203,3 +203,25 @@
   background-color: #2c241e !important;
 }
 
+/* 5. Interactive Card Border Hover Animation */
+.ghost-card-hover {
+  transition:
+    border-color 200ms ease,
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+}
+
+.ghost-card-hover:hover {
+  border-color: #c83c14 !important;
+  background-color: #fffaf5;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px rgba(200, 60, 20, 0.22);
+}
+
+.dark .ghost-card-hover:hover {
+  border-color: #c83c14 !important;
+  background-color: #2a221c !important;
+  box-shadow: 0 8px 22px -6px rgba(200, 60, 20, 0.35);
+}
+

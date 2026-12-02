@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import {
   Bike,
   Download,
+  ExternalLink,
   Eye,
   MoreVertical,
   Package,
   Pencil,
   Plus,
-  RefreshCw,
   Store,
   Trash2,
   Truck,
@@ -49,8 +49,6 @@ export function OrdersPage() {
     orders,
     partners,
     zones,
-    loadingDb,
-    refreshFromDb,
     deleteOrder,
     updateOrderStatus,
     bulkUpdateOrderStatus,
@@ -139,18 +137,6 @@ export function OrdersPage() {
         title="Orders Management"
         actions={
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void refreshFromDb()}
-              disabled={loadingDb}
-              className="h-9 rounded-md border-[#e6dfd6] bg-white text-xs font-medium text-[#211c18] hover:bg-[#fffaf5]"
-            >
-              <RefreshCw
-                className={`mr-1.5 h-3.5 w-3.5 ${loadingDb ? 'animate-spin' : ''}`}
-              />
-              Sync DB
-            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -291,25 +277,25 @@ export function OrdersPage() {
                   #
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Order ID
+                  Order / Shipday ID
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Customer
+                  Customer & Dropoff
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Partner (Pickup)
+                  Restaurant (Pickup)
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Zone
+                  Payment & Total
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Courier
+                  Carrier
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Total
+                  Stages & Status
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Status
+                  Tracking
                 </TableHead>
                 <TableHead className="w-16 text-right text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
                   Actions
@@ -350,29 +336,45 @@ export function OrdersPage() {
                       >
                         {order.orderNumber}
                       </button>
-                      <div className="text-[11px] text-[#6a625a]">
-                        {order.placedAt.slice(11)}
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#6a625a]">
+                        <span>{order.placedAt.slice(11)}</span>
+                        <span>•</span>
+                        <span className="font-mono text-[10px]">
+                          {order.shipdayOrderId
+                            ? `SD:${order.shipdayOrderId}`
+                            : 'SD:Pending'}
+                        </span>
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="font-medium text-[#211c18]">
                         {order.customerName}
                       </div>
-                      <div className="text-[11px] text-[#6a625a]">
-                        {order.customerPhone}
+                      <div className="max-w-[210px] truncate text-[11px] text-[#6a625a]">
+                        {order.dropoffAddress}
                       </div>
+                      {order.deliveryInstruction && (
+                        <div className="max-w-[210px] truncate text-[10px] font-medium text-[#9f3213]">
+                          Note: {order.deliveryInstruction}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1.5 font-medium text-[#211c18]">
                         <Store className="h-3.5 w-3.5 text-[#c83c14]" />
                         {order.partnerName}
                       </div>
-                      <div className="max-w-[200px] truncate text-[11px] text-[#6a625a]">
+                      <div className="max-w-[190px] truncate text-[11px] text-[#6a625a]">
                         {order.itemsSummary}
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs text-[#211c18]">
-                      {order.zone}
+                    <TableCell>
+                      <div className="font-semibold text-[#211c18]">
+                        ${(order.orderTotal + order.deliveryFee + order.tipAmount).toFixed(2)}
+                      </div>
+                      <div className="max-w-[140px] truncate text-[11px] text-[#6a625a]">
+                        {order.paymentMethod ?? 'Card'}
+                      </div>
                     </TableCell>
                     <TableCell>
                       {order.courierName ? (
@@ -396,15 +398,26 @@ export function OrdersPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <div className="font-semibold text-[#211c18]">
-                        ${(order.orderTotal + order.deliveryFee + order.tipAmount).toFixed(2)}
-                      </div>
-                      <div className="text-[11px] text-[#6a625a]">
-                        Fee ${order.deliveryFee.toFixed(2)}
+                      <StatusBadge status={order.status} />
+                      <div className="mt-1 flex items-center gap-1 text-[10px] text-[#6a625a]">
+                        <span>R:{order.restaurantStage ?? 'new'}</span>
+                        <span>•</span>
+                        <span>C:{order.courierStage ?? 'offered'}</span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={order.status} />
+                      {order.trackingLink ? (
+                        <a
+                          href={order.trackingLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded border border-[#f3c8b7] bg-[#ffede4] px-2 py-0.5 text-[11px] font-semibold text-[#c83c14] hover:bg-[#c83c14] hover:text-white"
+                        >
+                          Track <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-[#6a625a]">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
@@ -472,7 +485,7 @@ export function OrdersPage() {
           {paginated.map((order) => (
             <div
               key={order.id}
-              className="flex flex-col justify-between rounded-md border border-[#e6dfd6] bg-white p-4 transition-colors hover:border-[#dec9b9]"
+              className="ghost-card-hover group relative flex flex-col justify-between overflow-hidden rounded-md border border-[#e6dfd6] bg-white p-4"
             >
               <div>
                 <div className="flex items-center justify-between">

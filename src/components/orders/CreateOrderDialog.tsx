@@ -45,6 +45,10 @@ export function CreateOrderDialog({
   const [orderTotal, setOrderTotal] = useState('38.50')
   const [deliveryFee, setDeliveryFee] = useState('5.50')
   const [tipAmount, setTipAmount] = useState('6.00')
+  const [paymentMethod, setPaymentMethod] = useState('Card')
+  const [deliveryInstruction, setDeliveryInstruction] = useState('')
+  const [shipdayOrderId, setShipdayOrderId] = useState('')
+  const [trackingLink, setTrackingLink] = useState('')
 
   useEffect(() => {
     if (!open) return
@@ -60,6 +64,10 @@ export function CreateOrderDialog({
       setOrderTotal(editOrder.orderTotal.toFixed(2))
       setDeliveryFee(editOrder.deliveryFee.toFixed(2))
       setTipAmount(editOrder.tipAmount.toFixed(2))
+      setPaymentMethod(editOrder.paymentMethod ?? 'Card')
+      setDeliveryInstruction(editOrder.deliveryInstruction ?? '')
+      setShipdayOrderId(editOrder.shipdayOrderId ?? '')
+      setTrackingLink(editOrder.trackingLink ?? '')
     } else {
       setCustomerName('')
       setCustomerPhone('(720) 555-')
@@ -72,6 +80,10 @@ export function CreateOrderDialog({
       setOrderTotal('38.50')
       setDeliveryFee('5.50')
       setTipAmount('6.00')
+      setPaymentMethod('Card')
+      setDeliveryInstruction('')
+      setShipdayOrderId('')
+      setTrackingLink('')
     }
   }, [open, editOrder, partners, zones])
 
@@ -99,6 +111,10 @@ export function CreateOrderDialog({
         orderTotal: Number(orderTotal) || 0,
         deliveryFee: Number(deliveryFee) || 0,
         tipAmount: Number(tipAmount) || 0,
+        paymentMethod: paymentMethod.trim() || 'Card',
+        deliveryInstruction: deliveryInstruction.trim() || undefined,
+        shipdayOrderId: shipdayOrderId.trim() || undefined,
+        trackingLink: trackingLink.trim() || undefined,
       })
     } else {
       addOrder({
@@ -116,6 +132,10 @@ export function CreateOrderDialog({
         orderTotal: Number(orderTotal) || 0,
         deliveryFee: Number(deliveryFee) || 5.5,
         tipAmount: Number(tipAmount) || 0,
+        paymentMethod: paymentMethod.trim() || 'Card',
+        deliveryInstruction: deliveryInstruction.trim() || undefined,
+        shipdayOrderId: shipdayOrderId.trim() || undefined,
+        trackingLink: trackingLink.trim() || undefined,
         etaMinutes: 25,
         status: selectedCourier ? 'Assigned' : 'Pending',
       })
@@ -293,6 +313,47 @@ export function CreateOrderDialog({
                 className="h-9 rounded-md border-[#e6dfd6]"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-[#211c18]">Payment Method</Label>
+              <Input
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                placeholder="Card / Cash on Delivery"
+                className="h-9 rounded-md border-[#e6dfd6]"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-[#211c18]">Shipday Order ID</Label>
+              <Input
+                value={shipdayOrderId}
+                onChange={(e) => setShipdayOrderId(e.target.value)}
+                placeholder="e.g. 6355523"
+                className="h-9 rounded-md border-[#e6dfd6]"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-[#211c18]">Delivery Instructions</Label>
+            <Input
+              value={deliveryInstruction}
+              onChange={(e) => setDeliveryInstruction(e.target.value)}
+              placeholder="e.g. Leave at the front door, 2nd floor"
+              className="h-9 rounded-md border-[#e6dfd6]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-[#211c18]">Shipday Tracking Link</Label>
+            <Input
+              value={trackingLink}
+              onChange={(e) => setTrackingLink(e.target.value)}
+              placeholder="https://track.shipday.com/..."
+              className="h-9 rounded-md border-[#e6dfd6]"
+            />
           </div>
 
           <SheetFooter className="flex-row justify-end gap-2 border-t border-[#e6dfd6] px-0 pt-4">

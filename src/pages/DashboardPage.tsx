@@ -140,7 +140,7 @@ export function DashboardPage() {
       {/* Charts Row 1 */}
       <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Weekly Orders & Revenue Area Chart */}
-        <div className="rounded-md border border-[#e6dfd6] bg-white p-5 lg:col-span-2">
+        <div className="ghost-card-hover rounded-md border border-[#e6dfd6] bg-white p-5 lg:col-span-2">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#211c18]">
@@ -217,7 +217,7 @@ export function DashboardPage() {
         </div>
 
         {/* Peak Delivery Hours Bar Chart */}
-        <div className="rounded-md border border-[#e6dfd6] bg-white p-5">
+        <div className="ghost-card-hover rounded-md border border-[#e6dfd6] bg-white p-5">
           <div className="mb-4">
             <h2 className="text-sm font-bold text-[#211c18]">
               Peak Delivery Hours

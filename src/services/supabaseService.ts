@@ -25,6 +25,7 @@ function formatAddressJson(raw: unknown): string {
       obj.street,
       obj.line1,
       obj.address,
+      obj.unit ? String(obj.unit) : undefined,
       obj.apt ? `#${obj.apt}` : undefined,
       obj.city,
       obj.state,
@@ -155,6 +156,23 @@ export const supabaseService = {
         tipAmount: tipDollars,
         etaMinutes: status === 'Delivered' || status === 'Cancelled' ? 0 : 25,
         status,
+        shipdayOrderId:
+          (addrObj.shipday_order_id as string) ||
+          (row.shipday_order_id ? String(row.shipday_order_id) : '') ||
+          undefined,
+        trackingLink:
+          (addrObj.tracking_link as string) ||
+          (row.tracking_link ? String(row.tracking_link) : '') ||
+          undefined,
+        paymentMethod: row.payment_method ? String(row.payment_method) : 'Card',
+        deliveryInstruction:
+          (addrObj.instructions as string) ||
+          (addrObj.delivery_instruction as string) ||
+          undefined,
+        restaurantStage: row.restaurant_stage ? String(row.restaurant_stage) : 'new',
+        courierStage: row.courier_stage ? String(row.courier_stage) : 'offered',
+        expectedDeliveryTime:
+          (addrObj.expected_delivery_time as string) || undefined,
         placedAt: formatEpochMs(row.created_at),
         updatedAt: formatEpochMs(row.created_at),
       }
@@ -186,11 +204,15 @@ export const supabaseService = {
         city: order.zone,
         name: order.customerName,
         phone: order.customerPhone,
+        instructions: order.deliveryInstruction ?? '',
         courier_id: order.courierId ?? null,
         courier_name: order.courierName ?? null,
+        shipday_order_id: order.shipdayOrderId ?? null,
+        tracking_link: order.trackingLink ?? null,
+        expected_delivery_time: order.expectedDeliveryTime ?? null,
       },
       email: order.customerPhone.includes('@') ? order.customerPhone : null,
-      payment_method: 'card',
+      payment_method: order.paymentMethod || 'Card',
       restaurant_stage: stages.restaurant_stage,
       courier_stage: stages.courier_stage,
       created_at: Date.now(),
@@ -212,8 +234,18 @@ export const supabaseService = {
       courier_stage: stages.courier_stage,
     }
     if (courierId !== undefined || courierName !== undefined) {
+      const { data: current } = await supabase
+        .from('orders')
+        .select('address')
+        .eq('id', orderId)
+        .single()
+      const currentAddr =
+        current?.address && typeof current.address === 'object'
+          ? (current.address as Record<string, unknown>)
+          : {}
       payload.address = {
-        street: existingAddress ?? 'Denver, CO',
+        ...currentAddr,
+        street: (currentAddr.street as string) ?? existingAddress ?? 'Denver, CO',
         courier_id: courierId ?? null,
         courier_name: courierName ?? null,
       }
@@ -227,31 +259,46 @@ export const supabaseService = {
     const stages = mapOrderStatusToStages(order.status)
     const totalCents = Math.round((order.orderTotal + order.deliveryFee + order.tipAmount) * 100)
     const tipCents = Math.round(order.tipAmount * 100)
+    const { data: current } = await supabase
+      .from('orders')
+      .select('address')
+      .eq('id', order.id)
+      .single()
+    const currentAddr =
+      current?.address && typeof current.address === 'object'
+        ? (current.address as Record<string, unknown>)
+        : {}
+
     const { error } = await supabase
       .from('orders')
       .update({
         items: [
           {
             name: order.itemsSummary,
-            qty: 1,
-            price: Math.round(order.orderTotal * 100),
-            restaurantId: order.partnerId ?? 'ghost',
-            restaurantName: order.partnerName,
+            quantity: 1,
+            amount: Math.round(order.orderTotal * 100),
+            restaurant: order.partnerName,
           },
         ],
         total: totalCents,
         tip: tipCents,
         address: {
+          ...currentAddr,
           street: order.dropoffAddress,
           city: order.zone,
           name: order.customerName,
           phone: order.customerPhone,
+          instructions: order.deliveryInstruction ?? '',
           courier_id: order.courierId ?? null,
           courier_name: order.courierName ?? null,
+          shipday_order_id: order.shipdayOrderId ?? null,
+          tracking_link: order.trackingLink ?? null,
+          expected_delivery_time: order.expectedDeliveryTime ?? null,
         },
         email: order.customerPhone.includes('@') ? order.customerPhone : null,
-        restaurant_stage: stages.restaurant_stage,
-        courier_stage: stages.courier_stage,
+        payment_method: order.paymentMethod || 'Card',
+        restaurant_stage: order.restaurantStage || stages.restaurant_stage,
+        courier_stage: order.courierStage || stages.courier_stage,
       })
       .eq('id', order.id)
     if (error) throw error

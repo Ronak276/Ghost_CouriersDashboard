@@ -13,6 +13,7 @@ import {
   INITIAL_ZONES,
 } from '@/data/mockData'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import { shipdayService } from '@/services/shipdayService'
 import { supabaseService } from '@/services/supabaseService'
 import type {
   AppSettings,
@@ -38,9 +39,11 @@ interface DashboardContextValue {
   loadingDb: boolean
   refreshFromDb: () => Promise<void>
   orders: Order[]
+  shipdayOrders: Order[]
   couriers: Courier[]
   partners: Partner[]
   menuItems: MenuItem[]
+  addMenuItem: (item: Omit<MenuItem, 'id' | 'available'>) => Promise<void>
   customers: Customer[]
   zones: ZoneRate[]
   fleet: FleetGearItem[]
@@ -58,6 +61,7 @@ interface DashboardContextValue {
   deleteOrder: (orderId: string) => void
   updateOrderStatus: (orderId: string, status: OrderStatus) => void
   assignCourierToOrder: (orderId: string, courierId: string) => void
+  pushOrderToShipday: (orderId: string) => Promise<void>
   bulkUpdateOrderStatus: (orderIds: string[], status: OrderStatus) => void
 
   // Courier actions
@@ -108,7 +112,12 @@ interface DashboardContextValue {
   saveSettings: (next: AppSettings) => void
 }
 
-const DashboardContext = createContext<DashboardContextValue | null>(null)
+const globalRef = globalThis as unknown as {
+  __ghostDashboardContext?: React.Context<DashboardContextValue | null>
+}
+const DashboardContext =
+  globalRef.__ghostDashboardContext ??
+  (globalRef.__ghostDashboardContext = createContext<DashboardContextValue | null>(null))
 
 function nowStamp() {
   const d = new Date()
@@ -120,6 +129,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   // Orders, Restaurants (Partners), and Customers are fetched strictly from Supabase DB (zero hardcoded mock rows)
   const [loadingDb, setLoadingDb] = useState<boolean>(isSupabaseConfigured)
   const [orders, setOrders] = useState<Order[]>([])
+  const [shipdayOrders, setShipdayOrders] = useState<Order[]>([])
   const [partners, setPartners] = useState<Partner[]>([])
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -153,6 +163,18 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setCustomers(liveCustomers)
       if (liveCouriers && liveCouriers.length > 0) {
         setCouriers(liveCouriers)
+      }
+
+      // Fetch live Shipday orders & carriers via secure Edge Function (silent fallback if not deployed yet)
+      try {
+        const [sdOrders, sdCarriers] = await Promise.all([
+          shipdayService.fetchLiveOrders(),
+          shipdayService.fetchCarriers(),
+        ])
+        if (sdOrders.length > 0) setShipdayOrders(sdOrders)
+        if (sdCarriers.length > 0) setCouriers(sdCarriers)
+      } catch {
+        // Edge Function not yet deployed; Supabase data continues smoothly
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch from Supabase'
@@ -316,7 +338,20 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     )
     void supabaseService
       .updateOrderStatus(orderId, nextStatus, order.dropoffAddress, courier.id, courier.fullName)
-      .then(() => {
+      .then(async () => {
+        if (order.shipdayOrderId) {
+          try {
+            await shipdayService.assignCarrierInShipday({
+              shipdayOrderId: order.shipdayOrderId,
+              carrierId: courier.id,
+              carrierName: courier.fullName,
+              carrierPhone: courier.phone,
+              supabaseOrderId: order.id,
+            })
+          } catch {
+            // Shipday assignment optional if Edge Function is not deployed yet
+          }
+        }
         recordLog('Dispatched Courier', 'Live Dispatch', order.orderNumber, `Assigned ${courier.fullName} (${courier.vehicleType})`)
         toast.success(`${courier.fullName} assigned to ${order.orderNumber}`)
       })
@@ -325,6 +360,32 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           description: err instanceof Error ? err.message : undefined,
         })
       })
+  }
+
+  const pushOrderToShipday: DashboardContextValue['pushOrderToShipday'] = async (orderId) => {
+    const order = orders.find((o) => o.id === orderId)
+    if (!order) return
+    try {
+      const sdId = await shipdayService.pushOrderToShipday(order)
+      if (sdId) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === orderId
+              ? { ...o, shipdayOrderId: sdId, restaurantStage: 'ACTIVE' }
+              : o
+          )
+        )
+        recordLog('Pushed to Shipday', 'Orders', order.orderNumber, `Shipday Order ID #${sdId}`)
+        toast.success(`Order ${order.orderNumber} pushed to Shipday (#${sdId})`)
+      }
+    } catch (err) {
+      toast.error('Could not push to Shipday', {
+        description:
+          err instanceof Error
+            ? err.message
+            : 'Deploy Supabase Edge Function shipday-admin-sync and set SHIPDAY_API_KEY secret.',
+      })
+    }
   }
 
   const bulkUpdateOrderStatus: DashboardContextValue['bulkUpdateOrderStatus'] = (orderIds, status) => {
@@ -401,6 +462,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     void supabaseService.upsertCourier(updated)
     recordLog('Updated Courier Status', 'Couriers', target.fullName, `Status changed to ${status}`)
     toast.success(`${target.fullName} marked as ${status}`)
+  }
+
+  const addMenuItem: DashboardContextValue['addMenuItem'] = async (input) => {
+    const item = await supabaseService.createMenuItem(input)
+    setMenuItems((previous) => [...previous.filter(({ id }) => id !== item.id), item])
   }
 
   const addPartner: DashboardContextValue['addPartner'] = (input) => {
@@ -656,9 +722,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         loadingDb,
         refreshFromDb,
         orders,
+        shipdayOrders,
         couriers,
         partners,
         menuItems,
+        addMenuItem,
         customers,
         zones,
         fleet,
@@ -674,6 +742,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         deleteOrder,
         updateOrderStatus,
         assignCourierToOrder,
+        pushOrderToShipday,
         bulkUpdateOrderStatus,
         addCourier,
         updateCourier,

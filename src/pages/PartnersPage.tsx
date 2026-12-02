@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { TablePagination } from '@/components/common/TablePagination'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +43,7 @@ export function PartnersPage() {
     zones,
     loadingDb,
     addPartner,
+    addMenuItem,
     updatePartner,
     deletePartner,
     togglePartnerStatus,
@@ -56,6 +58,34 @@ export function PartnersPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<Partner | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Partner | null>(null)
+  const [menuPartner, setMenuPartner] = useState<Partner | null>(null)
+  const [menuError, setMenuError] = useState('')
+  const [savingMenuItem, setSavingMenuItem] = useState(false)
+
+  const handleMenuSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!menuPartner || savingMenuItem) return
+
+    const form = new FormData(event.currentTarget)
+    const itemName = String(form.get('name') ?? '').trim()
+    const itemCategory = String(form.get('category') ?? '').trim()
+    const price = Number(form.get('price'))
+    if (!itemName || !itemCategory || !Number.isFinite(price) || price < 0) {
+      setMenuError('Enter an item name, category, and valid price.')
+      return
+    }
+
+    setMenuError('')
+    setSavingMenuItem(true)
+    try {
+      await addMenuItem({ restaurantId: menuPartner.id, name: itemName, category: itemCategory, price })
+      setMenuPartner(null)
+    } catch (error) {
+      setMenuError(error instanceof Error ? error.message : 'Could not save the menu item.')
+    } finally {
+      setSavingMenuItem(false)
+    }
+  }
 
   const [name, setName] = useState('')
   const [category, setCategory] = useState('Restaurant')
@@ -316,6 +346,13 @@ export function PartnersPage() {
                         align="end"
                         className="rounded-md border-[#e6dfd6] bg-white"
                       >
+                        <DropdownMenuItem onSelect={() => {
+                          setMenuError('')
+                          setMenuPartner(partner)
+                        }}>
+                          <Plus className="size-4" />
+                          Add Menu Item
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEdit(partner)}>
                           <Pencil className="mr-2 h-3.5 w-3.5" />
                           Edit Restaurant
@@ -429,6 +466,44 @@ export function PartnersPage() {
           </form>
         </SheetContent>
       </Sheet>
+
+      <Dialog open={Boolean(menuPartner)} onOpenChange={(open) => {
+        if (!open && !savingMenuItem) setMenuPartner(null)
+      }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl sm:max-w-md" showCloseButton={!savingMenuItem}>
+          <DialogHeader className="pr-6 text-left">
+            <DialogTitle>Add Menu Item</DialogTitle>
+            <DialogDescription>{menuPartner?.name}</DialogDescription>
+          </DialogHeader>
+          {menuPartner && (
+            <form className="grid gap-4" onSubmit={handleMenuSubmit}>
+              <div className="grid gap-2">
+                <Label htmlFor="partner-menu-name">Item Name</Label>
+                <Input id="partner-menu-name" name="name" required disabled={savingMenuItem} />
+              </div>
+              <div className="grid gap-4 min-[420px]:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="partner-menu-category">Category</Label>
+                  <Input id="partner-menu-category" name="category" defaultValue="Mains" required disabled={savingMenuItem} />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="partner-menu-price">Price (USD)</Label>
+                  <Input id="partner-menu-price" name="price" type="number" min="0" step="0.01" required disabled={savingMenuItem} />
+                </div>
+              </div>
+              {menuError && <p role="alert" className="text-sm text-destructive">{menuError}</p>}
+              <DialogFooter className="border-t pt-4">
+                <Button type="button" variant="outline" disabled={savingMenuItem} onClick={() => setMenuPartner(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingMenuItem}>
+                  {savingMenuItem ? 'Saving…' : 'Save Menu Item'}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <DeleteConfirmSheet
         open={Boolean(deleteTarget)}

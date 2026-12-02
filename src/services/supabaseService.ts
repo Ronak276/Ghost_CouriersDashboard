@@ -49,7 +49,9 @@ function formatEpochMs(ms: number | string | null | undefined): string {
 function mapStagesToOrderStatus(restaurantStage?: string | null, courierStage?: string | null): OrderStatus {
   const rs = (restaurantStage ?? '').toLowerCase()
   const cs = (courierStage ?? '').toLowerCase()
-  if (rs === 'cancelled' || cs === 'cancelled') return 'Cancelled'
+  if (rs === 'cancelled' || cs === 'cancelled' || rs === 'rejected' || cs === 'rejected') {
+    return 'Cancelled'
+  }
   if (cs === 'delivered' || rs === 'completed' || rs === 'delivered') return 'Delivered'
   if (cs === 'in_transit' || cs === 'en_route' || cs === 'arriving') return 'In Transit'
   if (cs === 'picked_up') return 'Picked Up'
@@ -98,7 +100,8 @@ function parseOrderItems(itemsRaw: unknown): {
     .map((entry) => {
       const it = entry as Record<string, unknown>
       const qty = Number(it.qty ?? it.quantity ?? 1)
-      const name = String(it.name ?? it.title ?? 'Item')
+      const name = String(it.name ?? it.title ?? 'Item').trim()
+      if (/^\d+x\s+/i.test(name)) return name
       return `${qty}x ${name}`
     })
     .join(', ')
@@ -149,7 +152,10 @@ export const supabaseService = {
         dropoffAddress: formatAddressJson(row.address),
         zone: (addrObj.neighborhood as string) || (addrObj.city as string) || 'Denver',
         courierId: (addrObj.courier_id as string) ?? null,
-        courierName: (addrObj.courier_name as string) ?? null,
+        courierName:
+          (row.shipday_driver_name as string) ||
+          (addrObj.courier_name as string) ||
+          null,
         vehicleTier: 'E-Bike',
         itemsSummary: parsed.summary,
         orderTotal: Math.max(0, totalDollars - tipDollars),
@@ -158,22 +164,26 @@ export const supabaseService = {
         etaMinutes: status === 'Delivered' || status === 'Cancelled' ? 0 : 25,
         status,
         shipdayOrderId:
-          (addrObj.shipday_order_id as string) ||
           (row.shipday_order_id ? String(row.shipday_order_id) : '') ||
+          (addrObj.shipday_order_id as string) ||
           undefined,
         trackingLink:
-          (addrObj.tracking_link as string) ||
           (row.tracking_link ? String(row.tracking_link) : '') ||
+          (addrObj.tracking_link as string) ||
           undefined,
         paymentMethod: row.payment_method ? String(row.payment_method) : 'Card',
         deliveryInstruction:
           (addrObj.instructions as string) ||
           (addrObj.delivery_instruction as string) ||
           undefined,
-        restaurantStage: row.restaurant_stage ? String(row.restaurant_stage) : 'new',
+        restaurantStage:
+          (row.shipday_status as string) ||
+          (row.restaurant_stage ? String(row.restaurant_stage) : 'new'),
         courierStage: row.courier_stage ? String(row.courier_stage) : 'offered',
         expectedDeliveryTime:
-          (addrObj.expected_delivery_time as string) || undefined,
+          (row.expected_delivery_time as string) ||
+          (addrObj.expected_delivery_time as string) ||
+          undefined,
         placedAt: formatEpochMs(row.created_at),
         updatedAt: formatEpochMs(row.created_at),
       }
@@ -395,6 +405,23 @@ export const supabaseService = {
     if (!supabase) return
     const { error } = await supabase.from('restaurants').delete().eq('id', id)
     if (error) throw error
+  },
+
+  async createMenuItem(item: Omit<MenuItem, 'id' | 'available'>): Promise<MenuItem> {
+    if (!supabase) throw new Error('Database connection is unavailable')
+    const { data, error } = await supabase
+      .from('menu_items')
+      .insert({
+        restaurant_id: item.restaurantId,
+        name: item.name,
+        price: Math.round(item.price * 100),
+        category: item.category,
+        available: true,
+      })
+      .select('id')
+      .single()
+    if (error) throw new Error(error.message)
+    return { ...item, id: String(data.id), available: true }
   },
 
   async fetchMenuItems(): Promise<MenuItem[]> {

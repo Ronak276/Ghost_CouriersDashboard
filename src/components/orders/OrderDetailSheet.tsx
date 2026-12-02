@@ -47,7 +47,7 @@ export function OrderDetailSheet({
   onOpenChange,
   onOpenAssign,
 }: OrderDetailSheetProps) {
-  const { updateOrderStatus } = useDashboard()
+  const { updateOrderStatus, pushOrderToShipday } = useDashboard()
 
   if (!order) return null
 
@@ -155,9 +155,21 @@ export function OrderDetailSheet({
                 <Truck className="h-3.5 w-3.5 text-[#c83c14]" />
                 Shipday Fulfillment
               </span>
-              <span className="rounded border border-[#e6dfd6] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#211c18]">
-                {order.shipdayOrderId ? `SD #${order.shipdayOrderId}` : 'Awaiting Shipday Sync'}
-              </span>
+              {order.shipdayOrderId ? (
+                <span className="rounded border border-[#e6dfd6] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#211c18]">
+                  SD #{order.shipdayOrderId}
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void pushOrderToShipday(order.id)}
+                  className="h-6 rounded border-[#f3c8b7] bg-[#ffede4] px-2 text-[11px] font-semibold text-[#c83c14] hover:bg-[#c83c14] hover:text-white"
+                >
+                  Push to Shipday
+                </Button>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">

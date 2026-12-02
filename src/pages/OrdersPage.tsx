@@ -8,6 +8,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Send,
   Store,
   Trash2,
   Truck,
@@ -39,6 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDashboard } from '@/context/DashboardContext'
 import { exportCsv } from '@/lib/exportCsv'
 import type { Order, OrderStatus } from '@/types'
@@ -47,13 +49,16 @@ import { toast } from 'sonner'
 export function OrdersPage() {
   const {
     orders,
+    shipdayOrders,
     partners,
     zones,
     deleteOrder,
+    pushOrderToShipday,
     updateOrderStatus,
     bulkUpdateOrderStatus,
   } = useDashboard()
 
+  const [sourceTab, setSourceTab] = useState<'supabase' | 'shipday'>('supabase')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [zoneFilter, setZoneFilter] = useState('ALL')
@@ -68,33 +73,36 @@ export function OrdersPage() {
   const [detailOrder, setDetailOrder] = useState<Order | null>(null)
   const [assignOrder, setAssignOrder] = useState<Order | null>(null)
 
+  const activeDataset = sourceTab === 'shipday' ? shipdayOrders : orders
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return orders.filter((o) => {
+    return activeDataset.filter((o) => {
       const matchesSearch =
         !q ||
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
         o.partnerName.toLowerCase().includes(q) ||
         (o.courierName ?? '').toLowerCase().includes(q) ||
+        (o.shipdayOrderId ?? '').toLowerCase().includes(q) ||
         o.zone.toLowerCase().includes(q)
       const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter
       const matchesZone = zoneFilter === 'ALL' || o.zone === zoneFilter
       return matchesSearch && matchesStatus && matchesZone
     })
-  }, [orders, search, statusFilter, zoneFilter])
+  }, [activeDataset, search, statusFilter, zoneFilter])
 
   const paginated = useMemo(() => {
     const start = (page - 1) * pageSize
     return filtered.slice(start, start + pageSize)
   }, [filtered, page, pageSize])
 
-  const pendingCount = orders.filter((o) => o.status === 'Pending').length
-  const liveCount = orders.filter((o) =>
+  const pendingCount = activeDataset.filter((o) => o.status === 'Pending').length
+  const liveCount = activeDataset.filter((o) =>
     ['Assigned', 'Picked Up', 'In Transit'].includes(o.status)
   ).length
-  const deliveredCount = orders.filter((o) => o.status === 'Delivered').length
-  const cancelledCount = orders.filter((o) => o.status === 'Cancelled').length
+  const deliveredCount = activeDataset.filter((o) => o.status === 'Delivered').length
+  const cancelledCount = activeDataset.filter((o) => o.status === 'Cancelled').length
 
   const toggleAll = (checked: boolean) => {
     setSelectedIds(checked ? paginated.map((o) => o.id) : [])
@@ -127,7 +135,7 @@ export function OrdersPage() {
 
   // Keep detailOrder synced with latest order state
   const liveDetailOrder = detailOrder
-    ? orders.find((o) => o.id === detailOrder.id) ?? detailOrder
+    ? activeDataset.find((o) => o.id === detailOrder.id) ?? detailOrder
     : null
 
   return (
@@ -162,8 +170,12 @@ export function OrdersPage() {
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Total Orders"
-          value={`${orders.length} Orders`}
-          subtext={`Live from Supabase • ${partners.length} restaurants`}
+          value={`${activeDataset.length} Orders`}
+          subtext={
+            sourceTab === 'shipday'
+              ? 'Synced from Shipday API (server proxy)'
+              : `Live from Supabase • ${partners.length} restaurants`
+          }
         />
         <KpiCard
           label="Pending Dispatch"
@@ -182,6 +194,33 @@ export function OrdersPage() {
         />
       </div>
 
+      {/* Source Tabs: Supabase Orders vs Shipday Live Feed */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Tabs
+          value={sourceTab}
+          onValueChange={(v) => {
+            setSourceTab(v as 'supabase' | 'shipday')
+            setPage(1)
+            setSelectedIds([])
+          }}
+        >
+          <TabsList className="h-9 rounded-md border border-[#e6dfd6] bg-[#f8f6f2] p-0.5">
+            <TabsTrigger
+              value="supabase"
+              className="rounded-sm px-3 text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#c83c14]"
+            >
+              Supabase Orders ({orders.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="shipday"
+              className="rounded-sm px-3 text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#c83c14]"
+            >
+              Shipday Feed ({shipdayOrders.length})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
       {/* Filter Toolbar */}
       <DataToolbar
         search={search}
@@ -196,7 +235,7 @@ export function OrdersPage() {
           setPage(1)
         }}
         primaryFilterOptions={[
-          { label: `All Status (${orders.length})`, value: 'ALL' },
+          { label: `All Status (${activeDataset.length})`, value: 'ALL' },
           { label: 'Pending', value: 'Pending' },
           { label: 'Assigned', value: 'Assigned' },
           { label: 'Picked Up', value: 'Picked Up' },
@@ -451,6 +490,14 @@ export function OrdersPage() {
                             <Bike className="mr-2 h-3.5 w-3.5" />
                             {order.courierName ? 'Reassign Courier' : 'Assign Courier'}
                           </DropdownMenuItem>
+                          {!order.shipdayOrderId && sourceTab === 'supabase' && (
+                            <DropdownMenuItem
+                              onClick={() => void pushOrderToShipday(order.id)}
+                            >
+                              <Send className="mr-2 h-3.5 w-3.5 text-[#c83c14]" />
+                              Push to Shipday
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuSeparator />
                           {(['Picked Up', 'In Transit', 'Delivered', 'Cancelled'] as OrderStatus[]).map(
                             (st) => (

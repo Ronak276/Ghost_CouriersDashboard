@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* 1. Tailwind v4 Theme Tokens (Ghost Couriers + shadcn/ui unified) */
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #211c18;
+  --color-card: #ffffff;
+  --color-card-foreground: #211c18;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #211c18;
+  --color-primary: #c83c14;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f5efe7;
+  --color-secondary-foreground: #211c18;
+  --color-muted: #f5efe7;
+  --color-muted-foreground: #6a625a;
+  --color-accent: #ffede4;
+  --color-accent-foreground: #9f3213;
+  --color-destructive: #a3220d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e6dfd6;
+  --color-input: #e6dfd6;
+  --color-ring: #c83c14;
+
+  --color-chart-1: #c83c14;
+  --color-chart-2: #216446;
+  --color-chart-3: #e07a38;
+  --color-chart-4: #3a281e;
+  --color-chart-5: #f3c789;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+}
+
+/* 2. Admin Dashboard CSS Variables */
+:root {
+  /* Typography */
+  --font-sans: "Aptos", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Core Surfaces - Clean White Dashboard with Warm Neutral Accents */
+  --bg-page: #ffffff;
+  --bg-canvas: #fcfbfa;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fffaf5;
+  --bg-subtle: #f8f6f2;
+  --bg-pill: #f3ede4;
+  --bg-chip: #efe9e0;
+  --bg-dark-card: linear-gradient(135deg, #211c18, #3a281e);
+
+  /* Text */
+  --text-primary: #211c18;
+  --text-muted: #6a625a;
+  --text-on-dark: #ffffff;
+  --text-on-dark-muted: #e7d9ce;
+
+  /* Brand Accent (Ghost Orange) */
+  --brand: #c83c14;
+  --brand-hover: #a92f0d;
+  --brand-dark-text: #9f3213;
+  --brand-soft: #ffede4;
+  --brand-soft-border: #f3c8b7;
+  --brand-gold: #f3c789;
+
+  /* Borders & Controls */
+  --border: #e6dfd6;
+  --border-hover: #dec9b9;
+  --switch-off: #dfd6c9;
+
+  /* Semantic Status Colors */
+  --status-success-bg: #e7f4ed;
+  --status-success-text: #216446;
+
+  --status-live-bg: #ffede4;
+  --status-live-text: #c83c14;
+
+  --status-error-text: #a3220d;
+  --status-error-bg: #ffe5d9;
+
+  /* Crisp Low-Radius Borders (Not bubbly/rounded) */
+  --shadow-card: 0 1px 2px rgba(33, 28, 24, 0.03);
+  --shadow-sticky: 0 2px 8px rgba(33, 21, 14, 0.05);
+  --shadow-float: 0 8px 24px rgba(55, 37, 30, 0.12);
+
+  --radius: 6px;
+  --radius-card: 6px;
+  --radius-input: 6px;
+  --radius-pill: 6px;
+
+  /* Motion */
+  --fast: 150ms;
+  --normal: 260ms;
+}
+
+/* 3. Base & Ready-to-use Admin Components */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-page);
+    color: var(--text-primary);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.admin-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-card-dark {
+  background: var(--bg-dark-card);
+  color: var(--text-on-dark);
+  border-radius: var(--radius-card);
+}
+
+.admin-btn-primary {
+  background: var(--brand);
+  color: var(--text-on-dark);
+  border-radius: var(--radius-input);
+}
+.admin-btn-primary:hover {
+  background: var(--brand-hover);
+}
+
+.admin-badge-active {
+  background: var(--brand-soft);
+  color: var(--brand-dark-text);
+  border: 1px solid var(--brand-soft-border);
+}
+
+.admin-badge-success {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.admin-badge-danger {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+/* 4. Dark Theme Support (Warm Espresso + Ghost Orange) */
+.dark {
+  --color-background: #171310;
+  --color-foreground: #f8f6f2;
+  --color-card: #211c18;
+  --color-card-foreground: #f8f6f2;
+  --color-popover: #211c18;
+  --color-popover-foreground: #f8f6f2;
+  --color-secondary: #2c241e;
+  --color-secondary-foreground: #f8f6f2;
+  --color-muted: #2c241e;
+  --color-muted-foreground: #b8aba0;
+  --color-border: #382e27;
+  --color-input: #382e27;
+
+  --bg-page: #171310;
+  --bg-canvas: #1a1512;
+  --bg-card: #211c18;
+  --bg-card-hover: #2a231e;
+  --bg-subtle: #26201b;
+  --text-primary: #f8f6f2;
+  --text-muted: #b8aba0;
+  --border: #382e27;
+}
+
+.dark .bg-white {
+  background-color: #211c18 !important;
+}
+.dark .bg-\[\#fcfbfa\] {
+  background-color: #1b1714 !important;
+}
+.dark .bg-\[\#fffaf5\],
+.dark .hover\:bg-\[\#fffaf5\]:hover {
+  background-color: #2a221c !important;
+}
+.dark .bg-\[\#f8f6f2\],
+.dark .bg-\[\#f5efe7\] {
+  background-color: #2c241e !important;
+}
+.dark .border-\[\#e6dfd6\] {
+  border-color: #382e27 !important;
+}
+.dark .text-\[\#211c18\],
+.dark .text-\[\#211c18\]\/80,
+.dark .hover\:text-\[\#211c18\]:hover {
+  color: #f8f6f2 !important;
+}
+.dark .text-\[\#6a625a\] {
+  color: #b8aba0 !important;
+}
+.dark .bg-\[\#efe9e0\] {
+  background-color: #2c241e !important;
+}
+

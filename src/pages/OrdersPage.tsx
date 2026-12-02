@@ -316,9 +316,10 @@ export function OrdersPage() {
                 paginated.map((order, idx) => (
                   <TableRow
                     key={order.id}
-                    className="border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
+                    onClick={() => setDetailOrder(order)}
+                    className="cursor-pointer border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
                   >
-                    <TableCell className="px-4">
+                    <TableCell className="px-4" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.includes(order.id)}
                         onCheckedChange={(c) => toggleOne(order.id, Boolean(c))}
@@ -376,7 +377,7 @@ export function OrdersPage() {
                         {order.paymentMethod ?? 'Card'}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {order.courierName ? (
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-medium text-[#211c18]">
@@ -405,7 +406,7 @@ export function OrdersPage() {
                         <span>C:{order.courierStage ?? 'offered'}</span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {order.trackingLink ? (
                         <a
                           href={order.trackingLink}
@@ -419,7 +420,7 @@ export function OrdersPage() {
                         <span className="text-[11px] text-[#6a625a]">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button

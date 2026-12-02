@@ -23,6 +23,7 @@ import type {
   Customer,
   FaqItem,
   FleetGearItem,
+  MenuItem,
   Order,
   OrderStatus,
   Partner,
@@ -39,6 +40,7 @@ interface DashboardContextValue {
   orders: Order[]
   couriers: Courier[]
   partners: Partner[]
+  menuItems: MenuItem[]
   customers: Customer[]
   zones: ZoneRate[]
   fleet: FleetGearItem[]
@@ -119,6 +121,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [loadingDb, setLoadingDb] = useState<boolean>(isSupabaseConfigured)
   const [orders, setOrders] = useState<Order[]>([])
   const [partners, setPartners] = useState<Partner[]>([])
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
 
   const [couriers, setCouriers] = useState<Courier[]>(INITIAL_COURIERS)
@@ -137,13 +140,16 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     setLoadingDb(true)
     try {
       const liveOrders = await supabaseService.fetchOrders()
-      const [liveRestaurants, liveCustomers, liveCouriers] = await Promise.all([
-        supabaseService.fetchRestaurants(liveOrders),
-        supabaseService.fetchCustomers(liveOrders),
-        supabaseService.fetchCouriers(),
-      ])
+      const [liveRestaurants, liveMenuItems, liveCustomers, liveCouriers] =
+        await Promise.all([
+          supabaseService.fetchRestaurants(liveOrders),
+          supabaseService.fetchMenuItems(),
+          supabaseService.fetchCustomers(liveOrders),
+          supabaseService.fetchCouriers(),
+        ])
       setOrders(liveOrders)
       setPartners(liveRestaurants)
+      setMenuItems(liveMenuItems)
       setCustomers(liveCustomers)
       if (liveCouriers && liveCouriers.length > 0) {
         setCouriers(liveCouriers)
@@ -652,6 +658,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         orders,
         couriers,
         partners,
+        menuItems,
         customers,
         zones,
         fleet,

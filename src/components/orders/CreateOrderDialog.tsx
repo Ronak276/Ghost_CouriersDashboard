@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Minus, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,9 +18,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { Textarea } from '@/components/ui/textarea'
 import { useDashboard } from '@/context/DashboardContext'
 import type { Order, VehicleType } from '@/types'
+
+interface SelectedMenuItem {
+  id: string
+  name: string
+  price: number
+  qty: number
+}
 
 interface CreateOrderDialogProps {
   open: boolean
@@ -32,8 +39,10 @@ export function CreateOrderDialog({
   onOpenChange,
   editOrder = null,
 }: CreateOrderDialogProps) {
-  const { partners, zones, couriers, addOrder, updateOrder } = useDashboard()
+  const { partners, menuItems, customers, zones, couriers, addOrder, updateOrder } =
+    useDashboard()
 
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('custom')
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('(720) 555-')
   const [partnerName, setPartnerName] = useState(partners[0]?.name ?? '')
@@ -41,8 +50,10 @@ export function CreateOrderDialog({
   const [zone, setZone] = useState(zones[0]?.name ?? 'Capitol Hill')
   const [vehicleTier, setVehicleTier] = useState<VehicleType>('E-Bike')
   const [courierId, setCourierId] = useState<string>('unassigned')
+  const [selectedItems, setSelectedItems] = useState<SelectedMenuItem[]>([])
   const [itemsSummary, setItemsSummary] = useState('')
-  const [orderTotal, setOrderTotal] = useState('38.50')
+  const [pickerValue, setPickerValue] = useState('')
+  const [orderTotal, setOrderTotal] = useState('0.00')
   const [deliveryFee, setDeliveryFee] = useState('5.50')
   const [tipAmount, setTipAmount] = useState('6.00')
   const [paymentMethod, setPaymentMethod] = useState('Card')
@@ -50,9 +61,19 @@ export function CreateOrderDialog({
   const [shipdayOrderId, setShipdayOrderId] = useState('')
   const [trackingLink, setTrackingLink] = useState('')
 
+  const selectedPartner = partners.find((p) => p.name === partnerName)
+  const selectedCourier = couriers.find((c) => c.id === courierId)
+
+  const restaurantMenu = useMemo(() => {
+    if (!selectedPartner) return menuItems
+    const matched = menuItems.filter((m) => m.restaurantId === selectedPartner.id)
+    return matched.length > 0 ? matched : menuItems
+  }, [menuItems, selectedPartner])
+
   useEffect(() => {
     if (!open) return
     if (editOrder) {
+      setSelectedCustomerId(editOrder.customerId ?? 'custom')
       setCustomerName(editOrder.customerName)
       setCustomerPhone(editOrder.customerPhone)
       setPartnerName(editOrder.partnerName)
@@ -60,7 +81,9 @@ export function CreateOrderDialog({
       setZone(editOrder.zone)
       setVehicleTier(editOrder.vehicleTier)
       setCourierId(editOrder.courierId ?? 'unassigned')
+      setSelectedItems([])
       setItemsSummary(editOrder.itemsSummary)
+      setPickerValue('')
       setOrderTotal(editOrder.orderTotal.toFixed(2))
       setDeliveryFee(editOrder.deliveryFee.toFixed(2))
       setTipAmount(editOrder.tipAmount.toFixed(2))
@@ -69,6 +92,7 @@ export function CreateOrderDialog({
       setShipdayOrderId(editOrder.shipdayOrderId ?? '')
       setTrackingLink(editOrder.trackingLink ?? '')
     } else {
+      setSelectedCustomerId('custom')
       setCustomerName('')
       setCustomerPhone('(720) 555-')
       setPartnerName(partners[0]?.name ?? '')
@@ -76,8 +100,10 @@ export function CreateOrderDialog({
       setZone(zones[0]?.name ?? 'Capitol Hill')
       setVehicleTier('E-Bike')
       setCourierId('unassigned')
+      setSelectedItems([])
       setItemsSummary('')
-      setOrderTotal('38.50')
+      setPickerValue('')
+      setOrderTotal('0.00')
       setDeliveryFee('5.50')
       setTipAmount('6.00')
       setPaymentMethod('Card')
@@ -87,8 +113,67 @@ export function CreateOrderDialog({
     }
   }, [open, editOrder, partners, zones])
 
-  const selectedPartner = partners.find((p) => p.name === partnerName)
-  const selectedCourier = couriers.find((c) => c.id === courierId)
+  const syncSummaryAndTotal = (next: SelectedMenuItem[]) => {
+    setSelectedItems(next)
+    if (next.length > 0) {
+      setItemsSummary(next.map((it) => `${it.qty}x ${it.name}`).join(', '))
+      const sum = next.reduce((acc, it) => acc + it.price * it.qty, 0)
+      setOrderTotal(sum.toFixed(2))
+    } else if (!editOrder) {
+      setItemsSummary('')
+      setOrderTotal('0.00')
+    }
+  }
+
+  const handleSelectMenuItem = (itemId: string) => {
+    const found = menuItems.find((m) => m.id === itemId)
+    if (!found) return
+    const existing = selectedItems.find((s) => s.id === found.id)
+    const next = existing
+      ? selectedItems.map((s) =>
+          s.id === found.id ? { ...s, qty: s.qty + 1 } : s
+        )
+      : [...selectedItems, { id: found.id, name: found.name, price: found.price, qty: 1 }]
+    syncSummaryAndTotal(next)
+    setPickerValue('')
+  }
+
+  const updateItemQty = (id: string, delta: number) => {
+    const next = selectedItems
+      .map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))
+      .filter((it) => it.qty > 0)
+    syncSummaryAndTotal(next)
+  }
+
+  const handleCustomerSelect = (val: string) => {
+    setSelectedCustomerId(val)
+    if (val === 'custom') {
+      setCustomerName('')
+      setCustomerPhone('(720) 555-')
+      setDropoffAddress('')
+      return
+    }
+    const found = customers.find((c) => c.id === val)
+    if (found) {
+      setCustomerName(found.fullName)
+      setCustomerPhone(
+        found.phone && found.phone !== '—' ? found.phone : found.email
+      )
+      setDropoffAddress(found.defaultAddress)
+      if (zones.some((z) => z.name === found.zone)) {
+        setZone(found.zone)
+      }
+    }
+  }
+
+  const handlePartnerChange = (nextPartnerName: string) => {
+    setPartnerName(nextPartnerName)
+    if (!editOrder) {
+      setSelectedItems([])
+      setItemsSummary('')
+      setOrderTotal('0.00')
+    }
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -97,6 +182,10 @@ export function CreateOrderDialog({
     if (editOrder) {
       updateOrder({
         ...editOrder,
+        customerId:
+          selectedCustomerId !== 'custom'
+            ? selectedCustomerId
+            : editOrder.customerId,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim() || '—',
         partnerId: selectedPartner?.id ?? editOrder.partnerId,
@@ -118,6 +207,8 @@ export function CreateOrderDialog({
       })
     } else {
       addOrder({
+        customerId:
+          selectedCustomerId !== 'custom' ? selectedCustomerId : undefined,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim() || '(720) 555-0100',
         partnerId: selectedPartner?.id,
@@ -156,11 +247,32 @@ export function CreateOrderDialog({
           <SheetDescription className="text-xs text-[#6a625a]">
             {editOrder
               ? 'Update customer, items, dropoff address, or pricing for this order.'
-              : 'Log a manual phone or partner dispatch order into the Denver queue.'}
+              : 'Select a restaurant and menu items from Supabase to dispatch.'}
           </SheetDescription>
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-4 pb-6">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-[#211c18]">
+              Select Existing Customer
+            </Label>
+            <Select value={selectedCustomerId} onValueChange={handleCustomerSelect}>
+              <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] bg-white text-xs">
+                <SelectValue placeholder="Choose saved customer or new..." />
+              </SelectTrigger>
+              <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
+                <SelectItem value="custom" className="text-xs font-medium text-[#c83c14]">
+                  + New / Custom Customer
+                </SelectItem>
+                {customers.map((c) => (
+                  <SelectItem key={c.id} value={c.id} className="text-xs">
+                    {c.fullName} — {c.email !== '—' ? c.email : c.phone}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-[#211c18]">Customer Name *</Label>
@@ -173,7 +285,7 @@ export function CreateOrderDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Customer Phone</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Customer Phone / Email</Label>
               <Input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
@@ -186,7 +298,7 @@ export function CreateOrderDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-[#211c18]">Restaurant Partner</Label>
-              <Select value={partnerName} onValueChange={setPartnerName}>
+              <Select value={partnerName} onValueChange={handlePartnerChange}>
                 <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] text-xs">
                   <SelectValue placeholder="Select restaurant" />
                 </SelectTrigger>
@@ -227,14 +339,75 @@ export function CreateOrderDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
+          {/* Menu Items Dropdown */}
+          <div className="space-y-2">
             <Label className="text-xs font-medium text-[#211c18]">Order Items *</Label>
-            <Textarea
+            <Select value={pickerValue} onValueChange={handleSelectMenuItem}>
+              <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] bg-white text-xs">
+                <SelectValue placeholder="Select menu item to add..." />
+              </SelectTrigger>
+              <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
+                {restaurantMenu.map((item) => (
+                  <SelectItem key={item.id} value={item.id} className="text-xs">
+                    {item.name} — ${item.price.toFixed(2)} ({item.category})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {selectedItems.length > 0 && (
+              <div className="space-y-1.5 rounded-md border border-[#e6dfd6] bg-[#fcfbfa] p-2.5">
+                {selectedItems.map((it) => (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between gap-2 rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="font-medium text-[#211c18]">{it.name}</span>
+                      <span className="ml-2 text-[#6a625a]">
+                        ${(it.price * it.qty).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(it.id, -1)}
+                        className="flex h-6 w-6 items-center justify-center rounded border border-[#e6dfd6] text-[#6a625a] hover:bg-[#f5efe7]"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-5 text-center font-semibold text-[#211c18]">
+                        {it.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(it.id, 1)}
+                        className="flex h-6 w-6 items-center justify-center rounded border border-[#e6dfd6] text-[#6a625a] hover:bg-[#f5efe7]"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(it.id, -it.qty)}
+                        className="ml-1 flex h-6 w-6 items-center justify-center rounded text-[#a3220d] hover:bg-[#ffe5d9]"
+                        aria-label="Remove item"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Input
               required
               value={itemsSummary}
               onChange={(e) => setItemsSummary(e.target.value)}
-              placeholder="e.g. 2x Seitan Wings, 1x Margherita Pizza"
-              className="min-h-[84px] rounded-md border-[#e6dfd6] text-sm"
+              placeholder="Selected items summary appears here..."
+              className="h-9 rounded-md border-[#e6dfd6] text-xs"
             />
           </div>
 
@@ -318,12 +491,22 @@ export function CreateOrderDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-[#211c18]">Payment Method</Label>
-              <Input
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                placeholder="Card / Cash on Delivery"
-                className="h-9 rounded-md border-[#e6dfd6]"
-              />
+              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
+                  <SelectItem value="Card" className="text-xs">
+                    Card
+                  </SelectItem>
+                  <SelectItem value="Cash on Delivery" className="text-xs">
+                    Cash on Delivery
+                  </SelectItem>
+                  <SelectItem value="Stripe Online" className="text-xs">
+                    Stripe Online
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-[#211c18]">Shipday Order ID</Label>

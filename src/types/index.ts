@@ -42,6 +42,15 @@ export interface Order {
   updatedAt: string
 }
 
+export interface MenuItem {
+  id: string
+  restaurantId: string
+  name: string
+  price: number
+  category: string
+  available: boolean
+}
+
 export interface Courier {
   id: string
   fullName: string

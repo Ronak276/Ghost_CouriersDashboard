@@ -415,7 +415,8 @@ export function DashboardPage() {
               {orders.slice(0, 6).map((ord) => (
                 <TableRow
                   key={ord.id}
-                  className="border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
+                  onClick={() => setDetailOrder(ord)}
+                  className="cursor-pointer border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
                 >
                   <TableCell>
                     <button
@@ -432,7 +433,12 @@ export function DashboardPage() {
                   <TableCell className="text-xs text-[#6a625a]">
                     {ord.partnerName}
                   </TableCell>
-                  <TableCell className="text-xs text-[#211c18]">
+                  <TableCell
+                    className="text-xs text-[#211c18]"
+                    onClick={(e) => {
+                      if (!ord.courierName) e.stopPropagation()
+                    }}
+                  >
                     {ord.courierName ?? (
                       <button
                         type="button"

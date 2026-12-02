@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
-import { MoreVertical, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { Eye, MoreVertical, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { DataToolbar } from '@/components/common/DataToolbar'
 import { DeleteConfirmSheet } from '@/components/common/DeleteConfirmSheet'
 import { KpiCard } from '@/components/common/KpiCard'
 import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { TablePagination } from '@/components/common/TablePagination'
+import { CustomerDetailSheet } from '@/components/customers/CustomerDetailSheet'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -24,12 +25,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Table,
   TableBody,
@@ -42,6 +43,7 @@ import { useDashboard } from '@/context/DashboardContext'
 import type { Customer } from '@/types'
 
 export function CustomersPage() {
+  const customerFormId = useId()
   const {
     customers,
     zones,
@@ -57,6 +59,7 @@ export function CustomersPage() {
   const [pageSize, setPageSize] = useState(20)
 
   const [open, setOpen] = useState(false)
+  const [detailCustomer, setDetailCustomer] = useState<Customer | null>(null)
   const [editing, setEditing] = useState<Customer | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null)
 
@@ -233,7 +236,8 @@ export function CustomersPage() {
               paginated.map((c, idx) => (
                 <TableRow
                   key={c.id}
-                  className="border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
+                  onClick={() => setDetailCustomer(c)}
+                  className="cursor-pointer border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
                 >
                   <TableCell className="px-4 text-xs text-[#6a625a]">
                     {(page - 1) * pageSize + idx + 1}
@@ -260,7 +264,7 @@ export function CustomersPage() {
                   <TableCell>
                     <StatusBadge status={c.status} />
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -275,6 +279,10 @@ export function CustomersPage() {
                         align="end"
                         className="rounded-md border-[#e6dfd6] bg-white"
                       >
+                        <DropdownMenuItem onClick={() => setDetailCustomer(c)}>
+                          <Eye className="mr-2 h-3.5 w-3.5" />
+                          View Customer
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEdit(c)}>
                           <Pencil className="mr-2 h-3.5 w-3.5" />
                           Edit Customer
@@ -306,54 +314,62 @@ export function CustomersPage() {
         itemLabel="customers"
       />
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="w-full overflow-y-auto border-l border-[#e6dfd6] bg-white sm:max-w-lg">
-          <SheetHeader className="pb-2">
-            <SheetTitle className="text-base font-bold">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-xl border-[#e6dfd6] bg-white p-0 shadow-xl"
+        >
+          <DialogHeader className="shrink-0 border-b border-[#e6dfd6] px-5 py-4 pr-12 text-left sm:px-6 sm:pr-12">
+            <DialogTitle className="break-words text-lg font-semibold leading-snug">
               {editing ? `Edit ${editing.fullName}` : 'Add Customer'}
-            </SheetTitle>
-          </SheetHeader>
-          <form onSubmit={handleSubmit} className="space-y-4 px-4 pb-6">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Full Name *</Label>
+            </DialogTitle>
+          </DialogHeader>
+          <form id={customerFormId} onSubmit={handleSubmit} className="grid min-h-0 gap-4 overflow-y-auto px-5 py-5 sm:px-6">
+            <div className="grid gap-2">
+              <Label htmlFor={`${customerFormId}-name`}>Full Name *</Label>
               <Input
+                id={`${customerFormId}-name`}
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="h-9 rounded-md border-[#e6dfd6]"
+                className="h-10 border-[#e6dfd6]"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Email</Label>
+            <div className="grid gap-4 min-[420px]:grid-cols-2">
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor={`${customerFormId}-email`}>Email</Label>
                 <Input
+                  id={`${customerFormId}-email`}
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-9 rounded-md border-[#e6dfd6]"
+                  className="h-10 border-[#e6dfd6]"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Phone</Label>
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor={`${customerFormId}-phone`}>Phone</Label>
                 <Input
+                  id={`${customerFormId}-phone`}
+                  type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="h-9 rounded-md border-[#e6dfd6]"
+                  className="h-10 border-[#e6dfd6]"
                 />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Default Dropoff Address</Label>
+            <div className="grid gap-2">
+              <Label htmlFor={`${customerFormId}-address`}>Default Dropoff Address</Label>
               <Input
+                id={`${customerFormId}-address`}
                 value={defaultAddress}
                 onChange={(e) => setDefaultAddress(e.target.value)}
-                className="h-9 rounded-md border-[#e6dfd6]"
+                className="h-10 border-[#e6dfd6]"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Zone</Label>
+            <div className="grid gap-2">
+              <Label htmlFor={`${customerFormId}-zone`}>Zone</Label>
               <Select value={zone} onValueChange={setZone}>
-                <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] text-xs">
+                <SelectTrigger id={`${customerFormId}-zone`} className="w-full border-[#e6dfd6] data-[size=default]:h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
@@ -365,25 +381,33 @@ export function CustomersPage() {
                 </SelectContent>
               </Select>
             </div>
-            <SheetFooter className="flex-row justify-end gap-2 border-t border-[#e6dfd6] px-0 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-                className="rounded-md border-[#e6dfd6]"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className="rounded-md bg-[#c83c14] text-white hover:bg-[#a92f0d]"
-              >
-                {editing ? 'Save Changes' : 'Save Customer'}
-              </Button>
-            </SheetFooter>
           </form>
-        </SheetContent>
-      </Sheet>
+          <DialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t border-[#e6dfd6] bg-[#faf8f5] px-5 py-4 sm:px-6">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              className="h-10 border-[#e6dfd6] bg-white"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={customerFormId}
+              className="h-10 bg-[#c83c14] text-white hover:bg-[#a92f0d]"
+            >
+              {editing ? 'Save Changes' : 'Save Customer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <CustomerDetailSheet
+        customer={detailCustomer}
+        open={Boolean(detailCustomer)}
+        onOpenChange={(o) => !o && setDetailCustomer(null)}
+        onEdit={(c) => openEdit(c)}
+      />
 
       <DeleteConfirmSheet
         open={Boolean(deleteTarget)}

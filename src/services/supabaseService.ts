@@ -7,6 +7,7 @@ import type {
   Customer,
   FaqItem,
   FleetGearItem,
+  MenuItem,
   Order,
   OrderStatus,
   Partner,
@@ -394,6 +395,24 @@ export const supabaseService = {
     if (!supabase) return
     const { error } = await supabase.from('restaurants').delete().eq('id', id)
     if (error) throw error
+  },
+
+  async fetchMenuItems(): Promise<MenuItem[]> {
+    if (!supabase) return []
+    const { data, error } = await supabase
+      .from('menu_items')
+      .select('*')
+      .eq('available', true)
+      .order('name', { ascending: true })
+    if (error || !data) return []
+    return data.map((row) => ({
+      id: String(row.id),
+      restaurantId: String(row.restaurant_id),
+      name: String(row.name),
+      price: Number(row.price ?? 0) / 100,
+      category: String(row.category ?? 'Mains'),
+      available: Boolean(row.available ?? true),
+    }))
   },
 
   async fetchCustomers(liveOrders: Order[] = []): Promise<Customer[]> {

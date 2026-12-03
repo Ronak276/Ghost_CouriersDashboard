@@ -1,5 +1,44 @@
 import type { Courier, Order } from '@/types'
 
+export const RESTAURANT_CONTACT_MAP: Record<string, { address: string; phone: string }> = {
+  'Watercourse Foods': { address: '837 E 17th Ave, Denver, CO 80218', phone: '+13038327313' },
+  'City, O’ City': { address: '206 E 13th Ave, Denver, CO 80203', phone: '+13038316443' },
+  "City, O' City": { address: '206 E 13th Ave, Denver, CO 80203', phone: '+13038316443' },
+  'Bourbon Grill': { address: '571 E Colfax Ave, Denver, CO 80203', phone: '+13033553821' },
+  'Poke Club': { address: '1420 Larimer St, Denver, CO 80202', phone: '+17204293989' },
+  'Pit Fiend Barbecue': { address: '2826 Larimer St, Denver, CO 80205', phone: '+17204293989' },
+  'Sub Culture': { address: '1300 Pennsylvania St, Denver, CO 80203', phone: '+13038327827' },
+  'Stowaway Kitchen': { address: '2528 Walnut St, Denver, CO 80205', phone: '+17205355525' },
+  'Mint Indian Restaurant': { address: '1451 Wazee St, Denver, CO 80202', phone: '+13032956468' },
+  'The Corner Beet': { address: '1401 Ogden St, Denver, CO 80218', phone: '+13038610300' },
+  'Brooklyn’s Finest Pizza': { address: '825 16th St Mall, Denver, CO 80202', phone: '+13039535400' },
+  "Brooklyn's Finest Pizza": { address: '825 16th St Mall, Denver, CO 80202', phone: '+13039535400' },
+  Jelly: { address: '600 E 13th Ave, Denver, CO 80203', phone: '+13038316301' },
+  'Izzio Bakery & Café': { address: '2669 Larimer St, Denver, CO 80205', phone: '+17204293989' },
+  'Izzio Bakery & Cafe': { address: '2669 Larimer St, Denver, CO 80205', phone: '+17204293989' },
+}
+
+export function getRestaurantMeta(
+  restaurantName?: string | null,
+  fallbackAddress?: string | null,
+  fallbackPhone?: string | null
+): { address: string; phone: string } {
+  const key = (restaurantName ?? '').trim()
+  const matched =
+    RESTAURANT_CONTACT_MAP[key] ??
+    Object.entries(RESTAURANT_CONTACT_MAP).find(
+      ([name]) => name.toLowerCase() === key.toLowerCase()
+    )?.[1]
+  if (matched) return matched
+  return {
+    address:
+      fallbackAddress && /\d/.test(fallbackAddress)
+        ? fallbackAddress
+        : '837 E 17th Ave, Denver, CO 80218',
+    phone: fallbackPhone && /\d{7}/.test(fallbackPhone) ? fallbackPhone : '+17204293989',
+  }
+}
+
 const SD_ORDERS_CACHE_KEY = 'ghost_shipday_orders_cache_v1'
 const SD_CARRIERS_CACHE_KEY = 'ghost_shipday_carriers_cache_v1'
 

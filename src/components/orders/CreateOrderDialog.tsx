@@ -19,6 +19,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useDashboard } from '@/context/DashboardContext'
+import { getRestaurantMeta } from '@/lib/orderHelpers'
 import type { Order, VehicleType } from '@/types'
 
 interface SelectedMenuItem {
@@ -44,7 +45,8 @@ export function CreateOrderDialog({
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('custom')
   const [customerName, setCustomerName] = useState('')
-  const [customerPhone, setCustomerPhone] = useState('(720) 555-')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerEmail, setCustomerEmail] = useState('')
   const [partnerName, setPartnerName] = useState(partners[0]?.name ?? '')
   const [dropoffAddress, setDropoffAddress] = useState('')
   const [zone, setZone] = useState(zones[0]?.name ?? 'Capitol Hill')
@@ -56,6 +58,7 @@ export function CreateOrderDialog({
   const [orderTotal, setOrderTotal] = useState('0.00')
   const [deliveryFee, setDeliveryFee] = useState('5.50')
   const [tipAmount, setTipAmount] = useState('6.00')
+  const [taxAmount, setTaxAmount] = useState('0.00')
   const [paymentMethod, setPaymentMethod] = useState('Card')
   const [deliveryInstruction, setDeliveryInstruction] = useState('')
   const [shipdayOrderId, setShipdayOrderId] = useState('')
@@ -76,6 +79,7 @@ export function CreateOrderDialog({
       setSelectedCustomerId(editOrder.customerId ?? 'custom')
       setCustomerName(editOrder.customerName)
       setCustomerPhone(editOrder.customerPhone)
+      setCustomerEmail(editOrder.customerEmail ?? '')
       setPartnerName(editOrder.partnerName)
       setDropoffAddress(editOrder.dropoffAddress)
       setZone(editOrder.zone)
@@ -87,6 +91,7 @@ export function CreateOrderDialog({
       setOrderTotal(editOrder.orderTotal.toFixed(2))
       setDeliveryFee(editOrder.deliveryFee.toFixed(2))
       setTipAmount(editOrder.tipAmount.toFixed(2))
+      setTaxAmount((editOrder.taxAmount ?? 0).toFixed(2))
       setPaymentMethod(editOrder.paymentMethod ?? 'Card')
       setDeliveryInstruction(editOrder.deliveryInstruction ?? '')
       setShipdayOrderId(editOrder.shipdayOrderId ?? '')
@@ -94,7 +99,8 @@ export function CreateOrderDialog({
     } else {
       setSelectedCustomerId('custom')
       setCustomerName('')
-      setCustomerPhone('(720) 555-')
+      setCustomerPhone('')
+      setCustomerEmail('')
       setPartnerName(partners[0]?.name ?? '')
       setDropoffAddress('')
       setZone(zones[0]?.name ?? 'Capitol Hill')
@@ -106,6 +112,7 @@ export function CreateOrderDialog({
       setOrderTotal('0.00')
       setDeliveryFee('5.50')
       setTipAmount('6.00')
+      setTaxAmount('0.00')
       setPaymentMethod('Card')
       setDeliveryInstruction('')
       setShipdayOrderId('')
@@ -119,9 +126,11 @@ export function CreateOrderDialog({
       setItemsSummary(next.map((it) => `${it.qty}x ${it.name}`).join(', '))
       const sum = next.reduce((acc, it) => acc + it.price * it.qty, 0)
       setOrderTotal(sum.toFixed(2))
+      setTaxAmount((sum * 0.08).toFixed(2))
     } else if (!editOrder) {
       setItemsSummary('')
       setOrderTotal('0.00')
+      setTaxAmount('0.00')
     }
   }
 
@@ -149,16 +158,16 @@ export function CreateOrderDialog({
     setSelectedCustomerId(val)
     if (val === 'custom') {
       setCustomerName('')
-      setCustomerPhone('(720) 555-')
+      setCustomerPhone('')
+      setCustomerEmail('')
       setDropoffAddress('')
       return
     }
     const found = customers.find((c) => c.id === val)
     if (found) {
       setCustomerName(found.fullName)
-      setCustomerPhone(
-        found.phone && found.phone !== '—' ? found.phone : found.email
-      )
+      setCustomerPhone(found.phone && found.phone !== '—' ? found.phone : '')
+      setCustomerEmail(found.email && found.email !== '—' ? found.email : '')
       setDropoffAddress(found.defaultAddress)
       if (zones.some((z) => z.name === found.zone)) {
         setZone(found.zone)
@@ -172,12 +181,19 @@ export function CreateOrderDialog({
       setSelectedItems([])
       setItemsSummary('')
       setOrderTotal('0.00')
+      setTaxAmount('0.00')
     }
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!customerName.trim() || !dropoffAddress.trim() || !itemsSummary.trim()) return
+
+    const restMeta = getRestaurantMeta(
+      partnerName || editOrder?.partnerName,
+      selectedPartner?.address ?? editOrder?.pickupAddress,
+      selectedPartner?.phone ?? editOrder?.pickupPhone
+    )
 
     if (editOrder) {
       updateOrder({
@@ -188,48 +204,75 @@ export function CreateOrderDialog({
             : editOrder.customerId,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim() || '—',
+        customerEmail: customerEmail.trim() || undefined,
         partnerId: selectedPartner?.id ?? editOrder.partnerId,
         partnerName: partnerName || editOrder.partnerName,
-        pickupAddress: selectedPartner?.address ?? editOrder.pickupAddress,
+        pickupAddress: restMeta.address,
+        pickupPhone: restMeta.phone,
         dropoffAddress: dropoffAddress.trim(),
         zone,
         courierId: selectedCourier ? selectedCourier.id : null,
         courierName: selectedCourier ? selectedCourier.fullName : null,
+        courierPhone: selectedCourier ? selectedCourier.phone : null,
         vehicleTier: selectedCourier ? selectedCourier.vehicleType : vehicleTier,
         itemsSummary: itemsSummary.trim(),
+        orderItems:
+          selectedItems.length > 0
+            ? selectedItems.map((it) => ({
+                id: it.id,
+                name: it.name,
+                price: it.price,
+                qty: it.qty,
+              }))
+            : editOrder.orderItems,
         orderTotal: Number(orderTotal) || 0,
         deliveryFee: Number(deliveryFee) || 0,
         tipAmount: Number(tipAmount) || 0,
+        taxAmount: Number(taxAmount) || 0,
         paymentMethod: paymentMethod.trim() || 'Card',
         deliveryInstruction: deliveryInstruction.trim() || undefined,
         shipdayOrderId: shipdayOrderId.trim() || undefined,
         trackingLink: trackingLink.trim() || undefined,
       })
     } else {
-      addOrder({
-        customerId:
-          selectedCustomerId !== 'custom' ? selectedCustomerId : undefined,
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim() || '(720) 555-0100',
-        partnerId: selectedPartner?.id,
-        partnerName,
-        pickupAddress: selectedPartner?.address ?? '2525 Washington St, Denver, CO 80205',
-        dropoffAddress: dropoffAddress.trim(),
-        zone,
-        courierId: selectedCourier ? selectedCourier.id : null,
-        courierName: selectedCourier ? selectedCourier.fullName : null,
-        vehicleTier: selectedCourier ? selectedCourier.vehicleType : vehicleTier,
-        itemsSummary: itemsSummary.trim(),
-        orderTotal: Number(orderTotal) || 0,
-        deliveryFee: Number(deliveryFee) || 5.5,
-        tipAmount: Number(tipAmount) || 0,
-        paymentMethod: paymentMethod.trim() || 'Card',
-        deliveryInstruction: deliveryInstruction.trim() || undefined,
-        shipdayOrderId: shipdayOrderId.trim() || undefined,
-        trackingLink: trackingLink.trim() || undefined,
-        etaMinutes: 25,
-        status: selectedCourier ? 'Assigned' : 'Pending',
-      })
+      addOrder(
+        {
+          customerId:
+            selectedCustomerId !== 'custom' ? selectedCustomerId : undefined,
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim() || '+17204293989',
+          customerEmail: customerEmail.trim() || undefined,
+          partnerId: selectedPartner?.id,
+          partnerName,
+          pickupAddress: restMeta.address,
+          pickupPhone: restMeta.phone,
+          dropoffAddress: dropoffAddress.trim(),
+          zone,
+          courierId: selectedCourier ? selectedCourier.id : null,
+          courierName: selectedCourier ? selectedCourier.fullName : null,
+          courierPhone: selectedCourier ? selectedCourier.phone : null,
+          vehicleTier: selectedCourier ? selectedCourier.vehicleType : vehicleTier,
+          itemsSummary: itemsSummary.trim(),
+          orderItems:
+            selectedItems.length > 0
+              ? selectedItems.map((it) => ({
+                  id: it.id,
+                  name: it.name,
+                  price: it.price,
+                  qty: it.qty,
+                }))
+              : undefined,
+          orderTotal: Number(orderTotal) || 0,
+          deliveryFee: Number(deliveryFee) || 5.5,
+          tipAmount: Number(tipAmount) || 0,
+          taxAmount: Number(taxAmount) || 0,
+          paymentMethod: paymentMethod.trim() || 'Card',
+          deliveryInstruction: deliveryInstruction.trim() || undefined,
+          etaMinutes: 25,
+          status: selectedCourier ? 'Assigned' : 'Pending',
+        },
+        { pushToShipday: true }
+      )
     }
 
     onOpenChange(false)
@@ -247,7 +290,7 @@ export function CreateOrderDialog({
           <SheetDescription className="text-xs text-[#6a625a]">
             {editOrder
               ? 'Update customer, items, dropoff address, or pricing for this order.'
-              : 'Select a restaurant and menu items from Supabase to dispatch.'}
+              : 'Enter customer, restaurant, items, and delivery details to dispatch.'}
           </SheetDescription>
         </SheetHeader>
 
@@ -273,23 +316,35 @@ export function CreateOrderDialog({
             </Select>
           </div>
 
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-[#211c18]">Customer Name *</Label>
+            <Input
+              required
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="e.g. Jordan Hayes"
+              className="h-9 rounded-md border-[#e6dfd6]"
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Customer Name *</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Customer Phone *</Label>
               <Input
                 required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="e.g. Jordan Hayes"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="e.g. (720) 555-0199"
                 className="h-9 rounded-md border-[#e6dfd6]"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Customer Phone / Email</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Customer Email</Label>
               <Input
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="(720) 555-0199"
+                type="email"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                placeholder="customer@ghostcouriers.com"
                 className="h-9 rounded-md border-[#e6dfd6]"
               />
             </div>
@@ -455,9 +510,9 @@ export function CreateOrderDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Order Total ($)</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Subtotal ($)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -467,7 +522,7 @@ export function CreateOrderDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Delivery Fee ($)</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Delivery ($)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -477,7 +532,17 @@ export function CreateOrderDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Courier Tip ($)</Label>
+              <Label className="text-xs font-medium text-[#211c18]">Tax ($)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={taxAmount}
+                onChange={(e) => setTaxAmount(e.target.value)}
+                className="h-9 rounded-md border-[#e6dfd6]"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-[#211c18]">Tip ($)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -488,35 +553,24 @@ export function CreateOrderDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Payment Method</Label>
-              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
-                  <SelectItem value="Card" className="text-xs">
-                    Card
-                  </SelectItem>
-                  <SelectItem value="Cash on Delivery" className="text-xs">
-                    Cash on Delivery
-                  </SelectItem>
-                  <SelectItem value="Stripe Online" className="text-xs">
-                    Stripe Online
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-[#211c18]">Shipday Order ID</Label>
-              <Input
-                value={shipdayOrderId}
-                onChange={(e) => setShipdayOrderId(e.target.value)}
-                placeholder="e.g. 6355523"
-                className="h-9 rounded-md border-[#e6dfd6]"
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-[#211c18]">Payment Method</Label>
+            <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+              <SelectTrigger className="h-9 w-full rounded-md border-[#e6dfd6] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
+                <SelectItem value="Card" className="text-xs">
+                  Card
+                </SelectItem>
+                <SelectItem value="Cash on Delivery" className="text-xs">
+                  Cash on Delivery
+                </SelectItem>
+                <SelectItem value="Stripe Online" className="text-xs">
+                  Stripe Online
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
@@ -529,15 +583,28 @@ export function CreateOrderDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-[#211c18]">Shipday Tracking Link</Label>
-            <Input
-              value={trackingLink}
-              onChange={(e) => setTrackingLink(e.target.value)}
-              placeholder="https://track.shipday.com/..."
-              className="h-9 rounded-md border-[#e6dfd6]"
-            />
-          </div>
+          {editOrder && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-[#211c18]">Shipday Order ID</Label>
+                <Input
+                  value={shipdayOrderId}
+                  onChange={(e) => setShipdayOrderId(e.target.value)}
+                  placeholder="Auto-generated by Shipday"
+                  className="h-9 rounded-md border-[#e6dfd6]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-[#211c18]">Shipday Tracking Link</Label>
+                <Input
+                  value={trackingLink}
+                  onChange={(e) => setTrackingLink(e.target.value)}
+                  placeholder="https://track.shipday.com/..."
+                  className="h-9 rounded-md border-[#e6dfd6]"
+                />
+              </div>
+            </div>
+          )}
 
           <SheetFooter className="flex-row justify-end gap-2 border-t border-[#e6dfd6] px-0 pt-4">
             <Button

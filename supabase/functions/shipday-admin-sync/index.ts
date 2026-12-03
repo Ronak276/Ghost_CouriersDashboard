@@ -204,18 +204,48 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: data.response ?? 'Shipday create_order failed', data }, 400)
       }
 
+      const orderNumber = String(orderPayload.orderNumber ?? supabaseOrderId)
+      let shipdayStatus = 'NOT_ASSIGNED'
+      let trackingLink: string | null = null
+      if (orderNumber) {
+        try {
+          const detailRes = await fetch(
+            `${SHIPDAY_BASE}/orders/${encodeURIComponent(orderNumber)}`,
+            { headers: shipdayHeaders }
+          )
+          if (detailRes.ok) {
+            const list = await detailRes.json()
+            const details = Array.isArray(list) && list.length > 0 ? list[0] : null
+            if (details) {
+              shipdayStatus = details.orderStatus?.orderState ?? shipdayStatus
+              trackingLink = details.trackingLink ?? null
+            }
+          }
+        } catch {
+          // Non-fatal detail lookup
+        }
+      }
+
       const shipdayOrderId = data.orderId ? String(data.orderId) : null
       if (supabase && supabaseOrderId && shipdayOrderId) {
         await supabase
           .from('orders')
           .update({
             shipday_order_id: shipdayOrderId,
-            shipday_status: 'ACTIVE',
+            shipday_status: shipdayStatus,
+            tracking_url: trackingLink,
+            tracking_link: trackingLink,
           })
           .eq('id', supabaseOrderId)
       }
 
-      return jsonResponse({ success: true, shipdayOrderId, response: data })
+      return jsonResponse({
+        success: true,
+        shipdayOrderId,
+        shipdayStatus,
+        trackingLink,
+        response: data,
+      })
     }
 
     // 4. Assign carrier in Shipday & update Supabase order

@@ -14,8 +14,8 @@ export function AppShell() {
           collapsed={collapsed}
           onToggleCollapse={() => setCollapsed((c) => !c)}
         />
-        <main className="flex-1 overflow-y-auto bg-white p-4 lg:px-5 lg:py-4">
-          <div className="w-full">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-white p-4 lg:px-5 lg:py-4">
+          <div className="w-full min-w-0">
             <Outlet />
           </div>
         </main>

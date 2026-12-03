@@ -1,4 +1,9 @@
-import { formatDenverStamp, getOrderGrandTotal, inferDenverZone } from '@/lib/orderHelpers'
+import {
+  formatDenverStamp,
+  getOrderGrandTotal,
+  getRestaurantMeta,
+  inferDenverZone,
+} from '@/lib/orderHelpers'
 import { supabase } from '@/lib/supabase'
 import type { Courier, Order, OrderStatus } from '@/types'
 
@@ -366,8 +371,45 @@ export const shipdayService = {
       })
   },
 
-  async pushOrderToShipday(order: Order): Promise<string | null> {
+  async pushOrderToShipday(order: Order): Promise<{
+    shipdayOrderId: string | null
+    trackingLink?: string
+    shipdayStatus?: string
+  }> {
     if (!supabase) throw new Error('Supabase is not configured')
+    const restMeta = getRestaurantMeta(
+      order.partnerName,
+      order.pickupAddress,
+      order.pickupPhone
+    )
+    const emailAddress =
+      order.customerEmail?.trim() ||
+      (order.customerPhone.includes('@')
+        ? order.customerPhone.trim()
+        : 'customer@ghostcouriers.com')
+    const phoneNumber =
+      order.customerPhone &&
+      !order.customerPhone.includes('@') &&
+      order.customerPhone !== '—'
+        ? order.customerPhone.trim()
+        : '+17204293989'
+
+    const orderItem =
+      order.orderItems && order.orderItems.length > 0
+        ? order.orderItems.map((it) => ({
+            name: it.name,
+            detail: it.detail ?? '',
+            unitPrice: Number(it.price.toFixed(2)),
+            quantity: it.qty,
+          }))
+        : [
+            {
+              name: order.itemsSummary,
+              unitPrice: Number(order.orderTotal.toFixed(2)),
+              quantity: 1,
+            },
+          ]
+
     const { data, error } = await supabase.functions.invoke(SHIPDAY_SYNC_FN, {
       body: {
         action: 'create_order',
@@ -376,22 +418,12 @@ export const shipdayService = {
           orderNumber: order.orderNumber,
           customerName: order.customerName,
           customerAddress: order.dropoffAddress,
-          customerEmailAddress: order.customerPhone.includes('@')
-            ? order.customerPhone
-            : 'customer@ghostcouriers.com',
-          customerPhoneNumber: order.customerPhone.includes('@')
-            ? '+17204293989'
-            : order.customerPhone,
+          customerEmailAddress: emailAddress,
+          customerPhoneNumber: phoneNumber,
           restaurantName: order.partnerName,
-          restaurantAddress: order.pickupAddress,
-          restaurantPhoneNumber: '+17204293989',
-          orderItem: [
-            {
-              name: order.itemsSummary,
-              unitPrice: Number(order.orderTotal.toFixed(2)),
-              quantity: 1,
-            },
-          ],
+          restaurantAddress: restMeta.address,
+          restaurantPhoneNumber: restMeta.phone,
+          orderItem,
           paymentMethod: order.paymentMethod?.toLowerCase().includes('cash')
             ? 'CASH'
             : 'CARD',
@@ -405,7 +437,11 @@ export const shipdayService = {
     })
     if (error) throw error
     if (!data?.success) throw new Error(data?.error || 'Shipday push failed')
-    return data.shipdayOrderId ? String(data.shipdayOrderId) : null
+    return {
+      shipdayOrderId: data.shipdayOrderId ? String(data.shipdayOrderId) : null,
+      trackingLink: data.trackingLink ? String(data.trackingLink) : undefined,
+      shipdayStatus: data.shipdayStatus ? String(data.shipdayStatus) : undefined,
+    }
   },
 
   async assignCarrierInShipday(params: {

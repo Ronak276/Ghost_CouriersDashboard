@@ -193,7 +193,7 @@ export function OrdersPage() {
         <KpiCard
           label="Total Orders"
           value={`${sourceScoped.length} Orders`}
-          subtext={`Unified Shipday + Supabase • ${partners.length} restaurants`}
+          subtext={`${partners.length} restaurants`}
         />
         <KpiCard
           label="Pending Dispatch"
@@ -567,42 +567,60 @@ export function OrdersPage() {
           </Table>
         </div>
       ) : (
-        /* Grid View: Crisp Bordered Cards */
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        /* Grid View: Compact Square Cards */
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {paginated.map((order) => (
             <div
               key={order.id}
-              className="ghost-card-hover group relative flex flex-col justify-between overflow-hidden rounded-md border border-[#e6dfd6] bg-white p-4"
+              onClick={() => setDetailOrder(order)}
+              className="ghost-card-hover group relative flex min-h-[215px] min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-md border border-[#e6dfd6] bg-white p-4"
             >
-              <div>
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setDetailOrder(order)}
-                    className="text-sm font-bold text-[#211c18] hover:text-[#c83c14]"
-                  >
-                    {order.orderNumber}
-                  </button>
-                  <StatusBadge status={order.status} />
+              <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setDetailOrder(order)
+                      }}
+                      className="block max-w-full truncate text-left text-sm font-bold text-[#211c18] hover:text-[#c83c14]"
+                    >
+                      {order.orderNumber}
+                    </button>
+                    <p className="truncate text-[11px] font-medium text-[#6a625a]">
+                      {order.partnerName}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <StatusBadge status={order.status} />
+                  </div>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-[#211c18]">
-                  {order.partnerName} → {order.customerName}
-                </div>
-                <p className="mt-1 line-clamp-2 text-xs text-[#6a625a]">
-                  {order.itemsSummary}
-                </p>
-                <div className="mt-3 flex items-center justify-between border-t border-[#e6dfd6] pt-2.5 text-xs">
-                  <span className="text-[#6a625a]">{order.zone}</span>
-                  <span className="font-bold text-[#211c18]">
-                    ${getOrderGrandTotal(order).toFixed(2)}
-                  </span>
+
+                <div className="mt-3 space-y-1 text-xs">
+                  <div className="truncate font-semibold text-[#211c18]">
+                    {order.customerName}
+                  </div>
+                  <p className="line-clamp-2 text-[#6a625a]">
+                    {order.itemsSummary}
+                  </p>
+                  <div className="truncate text-[11px] text-[#6a625a]">
+                    {order.zone} ·{' '}
+                    {order.courierName
+                      ? `Carrier: ${order.courierName}`
+                      : 'Unassigned'}
+                  </div>
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="text-xs text-[#6a625a]">
-                  {order.courierName ? `Courier: ${order.courierName}` : 'Unassigned'}
+
+              <div
+                className="mt-3 flex items-center justify-between gap-2 border-t border-[#e6dfd6] pt-2.5 text-xs"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="font-bold tabular-nums text-[#211c18]">
+                  ${getOrderGrandTotal(order).toFixed(2)}
                 </span>
-                <div className="flex gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     size="xs"
                     variant="outline"

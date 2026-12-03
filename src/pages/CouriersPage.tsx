@@ -195,7 +195,7 @@ export function CouriersPage() {
         <KpiCard
           label="Total Carriers"
           value={`${couriers.length} Carriers`}
-          subtext={`Synced from Shipday • ${couriers.filter((c) => c.isActiveAccount !== false).length} active accounts`}
+          subtext={`${couriers.filter((c) => c.isActiveAccount !== false).length} active accounts`}
         />
         <KpiCard
           label="On-Shift / Live"
@@ -268,13 +268,10 @@ export function CouriersPage() {
                   #
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Rider
+                  Carrier
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Email Address
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                  Phone
+                  Contact
                 </TableHead>
                 <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
                   Area / Tag
@@ -341,11 +338,13 @@ export function CouriersPage() {
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="max-w-[175px] truncate text-xs text-[#6a625a]" title={courier.email}>
-                    {courier.email}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-[#211c18]">
-                    {courier.phone}
+                  <TableCell className="max-w-[190px]">
+                    <div className="truncate text-xs text-[#211c18]" title={courier.email}>
+                      {courier.email}
+                    </div>
+                    <div className="truncate text-[11px] text-[#6a625a]">
+                      {courier.phone}
+                    </div>
                   </TableCell>
                   <TableCell className="max-w-[120px]">
                     <div className="truncate text-xs text-[#211c18]">
@@ -467,42 +466,61 @@ export function CouriersPage() {
           </Table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {paginated.map((courier) => (
             <div
               key={courier.id}
               onClick={() => setDetailCourier(courier)}
-              className="ghost-card-hover cursor-pointer rounded-md border border-[#e6dfd6] bg-white p-4"
+              className="ghost-card-hover flex min-h-[215px] min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-md border border-[#e6dfd6] bg-white p-4"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  {courier.photoUrl ? (
-                    <img
-                      src={courier.photoUrl}
-                      alt={courier.fullName}
-                      className="h-7 w-7 rounded-full border border-[#e6dfd6] object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#e6dfd6] bg-[#fcfbfa] text-[10px] font-bold text-[#6a625a]">
-                      {courier.fullName.slice(0, 2).toUpperCase()}
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {courier.photoUrl ? (
+                      <img
+                        src={courier.photoUrl}
+                        alt={courier.fullName}
+                        className="h-9 w-9 shrink-0 rounded-full border border-[#e6dfd6] object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e6dfd6] bg-[#fcfbfa] text-xs font-bold text-[#6a625a]">
+                        {courier.fullName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-[#211c18]">{courier.fullName}</div>
+                      <div className="font-mono text-[10px] text-[#6a625a]">#{courier.id}</div>
+                    </div>
+                  </div>
+                  <StatusBadge status={courier.status} />
+                </div>
+
+                <div className="space-y-1 text-xs text-[#6a625a]">
+                  <div className="truncate text-[#211c18]" title={courier.email}>
+                    {courier.email}
+                  </div>
+                  <div className="truncate">{courier.phone}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="rounded border border-[#e6dfd6] bg-[#fcfbfa] px-2 py-0.5 text-[10px] font-medium text-[#211c18]">
+                      {courier.isOnShift ? 'On Shift' : 'Off Shift'}
                     </span>
-                  )}
-                  <div>
-                    <div className="font-bold text-[#211c18]">{courier.fullName}</div>
-                    <div className="font-mono text-[10px] text-[#6a625a]">#{courier.id}</div>
+                    <span className="rounded border border-[#e6dfd6] px-2 py-0.5 text-[10px]">
+                      {courier.assignedZone}
+                    </span>
+                    {courier.vehicleLabel && (
+                      <span className="rounded border border-[#e6dfd6] bg-[#fffaf5] px-2 py-0.5 text-[10px] font-medium text-[#c83c14]">
+                        {courier.vehicleLabel}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <StatusBadge status={courier.status} />
               </div>
-              <p className="mt-1.5 truncate text-xs text-[#6a625a]">{courier.email} • {courier.phone}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-[#e6dfd6] pt-2.5 text-xs">
-                <span className="rounded border border-[#e6dfd6] px-2 py-0.5 font-medium">
-                  {courier.isOnShift ? 'On Shift' : 'Off Shift'}
-                </span>
+
+              <div className="mt-3 flex items-center justify-between border-t border-[#e6dfd6] pt-3 text-xs">
                 <span className="text-[#6a625a]">
-                  {courier.completedDeliveries} done ({(courier.totalDistanceMiles ?? 0).toFixed(1)} mi)
+                  {courier.completedDeliveries} done • {(courier.totalDistanceMiles ?? 0).toFixed(1)} mi
                 </span>
-                <span className="font-semibold text-[#216446]">
+                <span className="font-bold text-[#216446]">
                   ${(courier.totalEarnings ?? 0).toFixed(2)}
                 </span>
               </div>

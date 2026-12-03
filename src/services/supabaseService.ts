@@ -175,6 +175,10 @@ export const supabaseService = {
           (row.email ? String(row.email).split('@')[0] : '') ||
           (row.client_id ? `Client ${String(row.client_id).slice(0, 6)}` : 'Customer'),
         customerPhone: (addrObj.phone as string) || (row.email as string) || '—',
+        customerEmail:
+          (row.email ? String(row.email) : '') ||
+          (addrObj.email as string) ||
+          undefined,
         partnerId: parsed.partnerId,
         partnerName: parsed.partnerName,
         pickupAddress: 'Denver Partner Kitchen',
@@ -223,19 +227,33 @@ export const supabaseService = {
     const stages = mapOrderStatusToStages(order.status)
     const totalCents = Math.round(getOrderGrandTotal(order) * 100)
     const tipCents = Math.round(order.tipAmount * 100)
+    const structuredItems =
+      order.orderItems && order.orderItems.length > 0
+        ? order.orderItems.map((it) => ({
+            name: it.name,
+            qty: it.qty,
+            price: Math.round(it.price * 100),
+            restaurantId: order.partnerId ?? 'ghost',
+            restaurantName: order.partnerName,
+          }))
+        : [
+            {
+              name: order.itemsSummary,
+              qty: 1,
+              price: Math.round(order.orderTotal * 100),
+              restaurantId: order.partnerId ?? 'ghost',
+              restaurantName: order.partnerName,
+            },
+          ]
+
+    const resolvedEmail =
+      order.customerEmail?.trim() ||
+      (order.customerPhone.includes('@') ? order.customerPhone.trim() : '')
 
     const { error } = await supabase.from('orders').insert({
       id: order.orderNumber,
       client_id: order.customerId ?? `admin-${Date.now()}`,
-      items: [
-        {
-          name: order.itemsSummary,
-          qty: 1,
-          price: Math.round(order.orderTotal * 100),
-          restaurantId: order.partnerId ?? 'ghost',
-          restaurantName: order.partnerName,
-        },
-      ],
+      items: structuredItems,
       total: totalCents,
       tip: tipCents,
       address: {
@@ -243,6 +261,7 @@ export const supabaseService = {
         city: order.zone,
         name: order.customerName,
         phone: order.customerPhone,
+        email: resolvedEmail || null,
         instructions: order.deliveryInstruction ?? '',
         courier_id: order.courierId ?? null,
         courier_name: order.courierName ?? null,
@@ -250,7 +269,7 @@ export const supabaseService = {
         tracking_link: order.trackingLink ?? null,
         expected_delivery_time: order.expectedDeliveryTime ?? null,
       },
-      email: order.customerPhone.includes('@') ? order.customerPhone : null,
+      email: resolvedEmail || null,
       payment_method: order.paymentMethod || 'Card',
       restaurant_stage: stages.restaurant_stage,
       courier_stage: stages.courier_stage,

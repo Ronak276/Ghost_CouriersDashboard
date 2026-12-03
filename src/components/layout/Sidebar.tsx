@@ -37,9 +37,9 @@ export const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutGrid },
   { label: 'Customers', path: '/customers', icon: Users },
   { label: 'Orders', path: '/orders', icon: Package },
+  { label: 'Carriers', path: '/couriers', icon: Bike },
   { label: 'Partners', path: '/partners', icon: Store },
   { label: 'Live Dispatch', path: '/dispatch', icon: Navigation },
-  { label: 'Carriers', path: '/couriers', icon: Bike },
   { label: 'Zones & Rates', path: '/zones', icon: MapPin },
   { label: 'Fleet & Gear', path: '/fleet', icon: Wrench },
   { label: 'Payouts', path: '/payouts', icon: Wallet },
@@ -210,7 +210,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
                   onClick={() =>
                     toast.info(
                       supabaseConnected
-                        ? 'Supabase connected and syncing live'
+                        ? 'Supabase connected'
                         : 'Running in Local Demo mode — add .env credentials to enable Supabase'
                     )
                   }

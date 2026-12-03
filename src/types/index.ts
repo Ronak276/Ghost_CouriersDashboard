@@ -12,12 +12,21 @@ export type CourierShift = 'AM' | 'PM' | 'ALL'
 
 export type OrderSourceOrigin = 'Synced' | 'App Only' | 'Shipday'
 
+export interface OrderLineItem {
+  id?: string
+  name: string
+  price: number
+  qty: number
+  detail?: string
+}
+
 export interface Order {
   id: string
   orderNumber: string
   customerId?: string
   customerName: string
   customerPhone: string
+  customerEmail?: string
   partnerId?: string
   partnerName: string
   pickupAddress: string
@@ -30,6 +39,7 @@ export interface Order {
   vehicleTier?: VehicleType
   vehicleLabel?: string
   itemsSummary: string
+  orderItems?: OrderLineItem[]
   orderTotal: number
   deliveryFee: number
   tipAmount: number

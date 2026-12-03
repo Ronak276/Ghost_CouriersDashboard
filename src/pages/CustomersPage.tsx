@@ -55,6 +55,7 @@ export function CustomersPage() {
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
@@ -152,7 +153,7 @@ export function CustomersPage() {
         <KpiCard
           label="Total Customers"
           value={`${customers.length} Accounts`}
-          subtext="Synced from Supabase customer_sessions"
+          subtext={`${customers.filter((c) => c.totalOrders > 0).length} with order history`}
         />
         <KpiCard
           label="VIP Subscribers"
@@ -185,125 +186,237 @@ export function CustomersPage() {
           { label: 'VIP', value: 'VIP' },
           { label: 'Flagged', value: 'Flagged' },
         ]}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
       />
 
-      <div className="overflow-hidden rounded-md border border-[#e6dfd6] bg-white">
-        <Table>
-          <TableHeader className="bg-[#fcfbfa]">
-            <TableRow className="border-b border-[#e6dfd6] hover:bg-transparent">
-              <TableHead className="w-10 px-4 text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                #
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Customer
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Contact
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Default Address
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Zone
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Orders
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Total Spend
-              </TableHead>
-              <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Status
-              </TableHead>
-              <TableHead className="w-14 text-right text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Actions
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {paginated.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={9}
-                  className="h-28 text-center text-sm text-[#6a625a]"
-                >
-                  {loadingDb
-                    ? 'Loading customers from Supabase...'
-                    : 'No customers in database yet.'}
-                </TableCell>
+      {viewMode === 'list' ? (
+        <div className="overflow-x-auto rounded-md border border-[#e6dfd6] bg-white">
+          <Table className="w-full table-auto">
+            <TableHeader className="bg-[#fcfbfa]">
+              <TableRow className="border-b border-[#e6dfd6] hover:bg-transparent [&>th]:px-2.5">
+                <TableHead className="w-10 text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  #
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Customer
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Contact
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Default Address
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Zone
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Orders
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Total Spend
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Status
+                </TableHead>
+                <TableHead className="w-12 text-right text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
+                  Actions
+                </TableHead>
               </TableRow>
-            ) : (
-              paginated.map((c, idx) => (
-                <TableRow
-                  key={c.id}
-                  onClick={() => setDetailCustomer(c)}
-                  className="cursor-pointer border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5]"
-                >
-                  <TableCell className="px-4 text-xs text-[#6a625a]">
-                    {(page - 1) * pageSize + idx + 1}
-                  </TableCell>
-                  <TableCell className="font-semibold text-[#211c18]">
-                    {c.fullName}
-                  </TableCell>
-                  <TableCell>
-                    <div className="text-xs text-[#211c18]">{c.email}</div>
-                    <div className="text-[11px] text-[#6a625a]">{c.phone}</div>
-                  </TableCell>
-                  <TableCell className="text-xs text-[#6a625a]">
-                    {c.defaultAddress}
-                  </TableCell>
-                  <TableCell className="text-xs font-medium text-[#211c18]">
-                    {c.zone}
-                  </TableCell>
-                  <TableCell className="text-xs font-semibold text-[#211c18]">
-                    {c.totalOrders}
-                  </TableCell>
-                  <TableCell className="text-xs font-semibold text-[#211c18]">
-                    ${c.totalSpend.toFixed(2)}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={c.status} />
-                  </TableCell>
-                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="rounded-md text-[#6a625a]"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="rounded-md border-[#e6dfd6] bg-white"
-                      >
-                        <DropdownMenuItem onClick={() => setDetailCustomer(c)}>
-                          <Eye className="mr-2 h-3.5 w-3.5" />
-                          View Customer
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => openEdit(c)}>
-                          <Pencil className="mr-2 h-3.5 w-3.5" />
-                          Edit Customer
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => setDeleteTarget(c)}
-                          className="text-[#a3220d] focus:text-[#a3220d]"
-                        >
-                          <Trash2 className="mr-2 h-3.5 w-3.5" />
-                          Delete Customer
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+            </TableHeader>
+            <TableBody>
+              {paginated.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={9}
+                    className="h-28 text-center text-sm text-[#6a625a]"
+                  >
+                    {loadingDb
+                      ? 'Loading customers from Supabase...'
+                      : 'No customers in database yet.'}
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              ) : (
+                paginated.map((c, idx) => (
+                  <TableRow
+                    key={c.id}
+                    onClick={() => setDetailCustomer(c)}
+                    className="cursor-pointer border-b border-[#e6dfd6] last:border-b-0 hover:bg-[#fffaf5] [&>td]:px-2.5"
+                  >
+                    <TableCell className="text-xs text-[#6a625a]">
+                      {(page - 1) * pageSize + idx + 1}
+                    </TableCell>
+                    <TableCell className="max-w-[160px] truncate font-semibold text-[#211c18]" title={c.fullName}>
+                      {c.fullName}
+                    </TableCell>
+                    <TableCell className="max-w-[190px]">
+                      <div className="truncate text-xs text-[#211c18]" title={c.email}>
+                        {c.email}
+                      </div>
+                      <div className="truncate text-[11px] text-[#6a625a]">
+                        {c.phone}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-[200px] truncate text-xs text-[#6a625a]" title={c.defaultAddress}>
+                      {c.defaultAddress}
+                    </TableCell>
+                    <TableCell className="max-w-[115px] truncate text-xs font-medium text-[#211c18]" title={c.zone}>
+                      {c.zone}
+                    </TableCell>
+                    <TableCell className="text-xs font-semibold tabular-nums text-[#211c18]">
+                      {c.totalOrders}
+                    </TableCell>
+                    <TableCell className="text-xs font-semibold tabular-nums text-[#211c18]">
+                      ${c.totalSpend.toFixed(2)}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={c.status} />
+                    </TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="rounded-md text-[#6a625a]"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="rounded-md border-[#e6dfd6] bg-white"
+                        >
+                          <DropdownMenuItem onClick={() => setDetailCustomer(c)}>
+                            <Eye className="mr-2 h-3.5 w-3.5" />
+                            View Customer
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => openEdit(c)}>
+                            <Pencil className="mr-2 h-3.5 w-3.5" />
+                            Edit Customer
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => setDeleteTarget(c)}
+                            className="text-[#a3220d] focus:text-[#a3220d]"
+                          >
+                            <Trash2 className="mr-2 h-3.5 w-3.5" />
+                            Delete Customer
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+          {paginated.length === 0 ? (
+            <div className="col-span-full rounded-md border border-[#e6dfd6] bg-white p-10 text-center text-sm text-[#6a625a]">
+              {loadingDb
+                ? 'Loading customers from Supabase...'
+                : 'No customers in database yet.'}
+            </div>
+          ) : (
+            paginated.map((c) => {
+              const initials = c.fullName
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase() ?? '')
+                .join('') || 'CU'
+
+              return (
+                <div
+                  key={c.id}
+                  onClick={() => setDetailCustomer(c)}
+                  className="ghost-card-hover flex min-h-[215px] min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-md border border-[#e6dfd6] bg-white p-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e6dfd6] bg-[#faf7f2] text-xs font-bold text-[#211c18]">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-[#211c18]" title={c.fullName}>
+                            {c.fullName}
+                          </div>
+                          <div className="truncate text-[11px] font-medium text-[#6a625a]">
+                            {c.zone}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0">
+                        <StatusBadge status={c.status} />
+                      </div>
+                    </div>
+
+                    <div className="mt-3 space-y-1 text-xs text-[#6a625a]">
+                      <div className="truncate text-[#211c18]" title={c.email}>
+                        {c.email}
+                      </div>
+                      <div className="truncate">{c.phone}</div>
+                      <p className="line-clamp-2 text-[11px]" title={c.defaultAddress}>
+                        {c.defaultAddress}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="mt-3 flex items-center justify-between gap-2 border-t border-[#e6dfd6] pt-2.5 text-xs"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="font-medium text-[#6a625a]">
+                      {c.totalOrders} orders
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="font-bold tabular-nums text-[#0b6f86]">
+                        ${c.totalSpend.toFixed(2)}
+                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            className="rounded-md text-[#6a625a]"
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="rounded-md border-[#e6dfd6] bg-white"
+                        >
+                          <DropdownMenuItem onClick={() => setDetailCustomer(c)}>
+                            <Eye className="mr-2 h-3.5 w-3.5" />
+                            View Customer
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => openEdit(c)}>
+                            <Pencil className="mr-2 h-3.5 w-3.5" />
+                            Edit Customer
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => setDeleteTarget(c)}
+                            className="text-[#a3220d] focus:text-[#a3220d]"
+                          >
+                            <Trash2 className="mr-2 h-3.5 w-3.5" />
+                            Delete Customer
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+      )}
 
       <TablePagination
         totalItems={filtered.length}

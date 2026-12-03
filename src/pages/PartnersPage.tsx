@@ -195,7 +195,7 @@ export function PartnersPage() {
         <KpiCard
           label="Total Partners"
           value={`${partners.length} Merchants`}
-          subtext="Synced from Supabase restaurants"
+          subtext="Registered partner merchants"
         />
         <KpiCard
           label="Active Integrations"

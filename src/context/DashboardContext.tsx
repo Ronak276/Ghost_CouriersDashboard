@@ -64,7 +64,10 @@ interface DashboardContextValue {
   settings: AppSettings
 
   // Order actions
-  addOrder: (order: Omit<Order, 'id' | 'orderNumber' | 'placedAt' | 'updatedAt'>) => void
+  addOrder: (
+    order: Omit<Order, 'id' | 'orderNumber' | 'placedAt' | 'updatedAt'>,
+    options?: { pushToShipday?: boolean }
+  ) => void
   updateOrder: (order: Order) => void
   deleteOrder: (orderId: string) => void
   updateOrderStatus: (orderId: string, status: OrderStatus) => void
@@ -260,8 +263,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     void supabaseService.insertAuditLog(entry)
   }
 
-  const addOrder: DashboardContextValue['addOrder'] = (input) => {
-    const nextNum = 4800 + orders.length + 1
+  const addOrder: DashboardContextValue['addOrder'] = (input, options) => {
+    const maxGcNum = orders.reduce((max, o) => {
+      const m = /^GC-(\d+)$/i.exec(o.orderNumber)
+      return m ? Math.max(max, Number(m[1])) : max
+    }, 4800 + orders.length)
+    const nextNum = maxGcNum + 1
     const stamp = nowStamp()
     const newOrder: Order = {
       ...input,
@@ -271,19 +278,73 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       updatedAt: stamp,
     }
     setOrders((prev) => [newOrder, ...prev])
-    void supabaseService
-      .createOrder(newOrder)
-      .then(() => {
-        recordLog('Created Order', 'Orders', newOrder.orderNumber, `Created order for ${newOrder.customerName} (${newOrder.partnerName})`)
-        toast.success(`Order ${newOrder.orderNumber} saved to database`, {
-          description: `${newOrder.partnerName} → ${newOrder.customerName}`,
-        })
+    const shouldPushToShipday = options?.pushToShipday !== false
+
+    void (async () => {
+      await supabaseService.createOrder(newOrder)
+      recordLog(
+        'Created Order',
+        'Orders',
+        newOrder.orderNumber,
+        `Created order for ${newOrder.customerName} (${newOrder.partnerName})`
+      )
+
+      if (shouldPushToShipday && !newOrder.shipdayOrderId) {
+        try {
+          const sdResult = await shipdayService.pushOrderToShipday(newOrder)
+          if (sdResult.shipdayOrderId) {
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === newOrder.id
+                  ? {
+                      ...o,
+                      shipdayOrderId: sdResult.shipdayOrderId ?? undefined,
+                      trackingLink: sdResult.trackingLink ?? o.trackingLink,
+                      sourceOrigin: 'Synced',
+                      restaurantStage: 'preparing',
+                    }
+                  : o
+              )
+            )
+            if (newOrder.courierId && newOrder.courierName) {
+              await shipdayService.assignCarrierInShipday({
+                shipdayOrderId: sdResult.shipdayOrderId,
+                carrierId: newOrder.courierId,
+                carrierName: newOrder.courierName,
+                carrierPhone: newOrder.courierPhone ?? '',
+                supabaseOrderId: newOrder.id,
+              })
+            }
+            recordLog(
+              'Pushed to Shipday',
+              'Orders',
+              newOrder.orderNumber,
+              `Shipday Order ID #${sdResult.shipdayOrderId}`
+            )
+            toast.success(
+              `Order ${newOrder.orderNumber} created & sent to Shipday (#${sdResult.shipdayOrderId})`,
+              {
+                description: `${newOrder.partnerName} → ${newOrder.customerName}`,
+              }
+            )
+            return
+          }
+        } catch (sdErr) {
+          toast.warning(`Order ${newOrder.orderNumber} saved in Supabase, Shipday push failed`, {
+            description: sdErr instanceof Error ? sdErr.message : undefined,
+          })
+          return
+        }
+      }
+
+      toast.success(`Order ${newOrder.orderNumber} saved to database`, {
+        description: `${newOrder.partnerName} → ${newOrder.customerName}`,
       })
-      .catch((err) => {
-        toast.error('Failed to save order to Supabase', {
-          description: err instanceof Error ? err.message : undefined,
-        })
+    })().catch((err) => {
+      toast.error('Failed to save order to Supabase', {
+        description: err instanceof Error ? err.message : undefined,
       })
+    })
   }
 
   const updateOrder: DashboardContextValue['updateOrder'] = (updated) => {
@@ -425,22 +486,23 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     const order = orders.find((o) => o.id === orderId)
     if (!order) return
     try {
-      const sdId = await shipdayService.pushOrderToShipday(order)
-      if (sdId) {
+      const sdResult = await shipdayService.pushOrderToShipday(order)
+      if (sdResult.shipdayOrderId) {
         setOrders((prev) =>
           prev.map((o) =>
             o.id === orderId
               ? {
                   ...o,
-                  shipdayOrderId: sdId,
+                  shipdayOrderId: sdResult.shipdayOrderId ?? undefined,
+                  trackingLink: sdResult.trackingLink ?? o.trackingLink,
                   sourceOrigin: 'Synced',
                   restaurantStage: 'preparing',
                 }
               : o
           )
         )
-        recordLog('Pushed to Shipday', 'Orders', order.orderNumber, `Shipday Order ID #${sdId}`)
-        toast.success(`Order ${order.orderNumber} pushed to Shipday (#${sdId})`)
+        recordLog('Pushed to Shipday', 'Orders', order.orderNumber, `Shipday Order ID #${sdResult.shipdayOrderId}`)
+        toast.success(`Order ${order.orderNumber} pushed to Shipday (#${sdResult.shipdayOrderId})`)
       }
     } catch (err) {
       toast.error('Could not push to Shipday', {

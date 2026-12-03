@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -6,12 +6,61 @@ const corsHeaders = {
 }
 
 const SHIPDAY_BASE = 'https://api.shipday.com'
+const CACHE_BUCKET = 'shipday-cache'
+const ORDERS_CACHE_PATH = 'orders.json'
+const CARRIERS_CACHE_PATH = 'carriers.json'
+const HISTORY_CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutes prevents Shipday's 5 req/min /orders/query rate-limit
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
+}
+
+async function ensureCacheBucket(supabase: SupabaseClient) {
+  const { data: buckets } = await supabase.storage.listBuckets()
+  if (!buckets?.some((b) => b.name === CACHE_BUCKET)) {
+    await supabase.storage.createBucket(CACHE_BUCKET, { public: false })
+  }
+}
+
+async function readCacheFile<T>(
+  supabase: SupabaseClient | null,
+  path: string
+): Promise<{ updatedAt: number; items: T[] } | null> {
+  if (!supabase) return null
+  try {
+    const { data, error } = await supabase.storage.from(CACHE_BUCKET).download(path)
+    if (error || !data) return null
+    const parsed = JSON.parse(await data.text())
+    if (parsed && Array.isArray(parsed.items)) {
+      return parsed as { updatedAt: number; items: T[] }
+    }
+  } catch {
+    // Ignore missing/invalid cache
+  }
+  return null
+}
+
+async function writeCacheFile<T>(
+  supabase: SupabaseClient | null,
+  path: string,
+  items: T[]
+): Promise<void> {
+  if (!supabase || items.length === 0) return
+  try {
+    await ensureCacheBucket(supabase)
+    const blob = new Blob([JSON.stringify({ updatedAt: Date.now(), items })], {
+      type: 'application/json',
+    })
+    await supabase.storage.from(CACHE_BUCKET).upload(path, blob, {
+      upsert: true,
+      contentType: 'application/json',
+    })
+  } catch {
+    // Non-fatal cache write error
+  }
 }
 
 Deno.serve(async (req) => {
@@ -39,50 +88,105 @@ Deno.serve(async (req) => {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
     const action = String(body.action ?? 'fetch_orders')
 
-    // 1. Fetch active + recent historical orders from Shipday (read-only)
+    // 1. Fetch active orders live + 90-day historical orders cached in Supabase Storage (5 req/min safe)
     if (action === 'fetch_orders') {
-      const now = new Date()
-      const start = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-
-      const [activeRes, histRes] = await Promise.all([
+      const forceHistory = Boolean(body.forceHistory)
+      const [activeRes, cachedHist] = await Promise.all([
         fetch(`${SHIPDAY_BASE}/orders`, { headers: shipdayHeaders }),
-        fetch(`${SHIPDAY_BASE}/orders/query`, {
-          method: 'POST',
-          headers: shipdayHeaders,
-          body: JSON.stringify({
-            startTime: start.toISOString(),
-            endTime: now.toISOString(),
-            startCursor: 0,
-            endCursor: 50,
-          }),
-        }),
+        readCacheFile<Record<string, unknown>>(supabase, ORDERS_CACHE_PATH),
       ])
 
       const activeData = activeRes.ok ? await activeRes.json() : []
-      const histData = histRes.ok ? await histRes.json() : []
+      const cacheAgeMs = cachedHist ? Date.now() - cachedHist.updatedAt : Infinity
+      const shouldQueryHistory =
+        forceHistory || !cachedHist || cachedHist.items.length === 0 || cacheAgeMs > HISTORY_CACHE_TTL_MS
+
+      let histAll: Record<string, unknown>[] = cachedHist?.items ?? []
+      let queriedFresh = false
+
+      if (shouldQueryHistory) {
+        const now = new Date()
+        const start = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
+        const pageSize = 100
+        const maxPages = 5 // Shipday /orders/query limit is 5 requests/minute
+
+        const freshHist: Record<string, unknown>[] = []
+        let startCursor = 0
+        for (let page = 0; page < maxPages; page++) {
+          const histRes = await fetch(`${SHIPDAY_BASE}/orders/query`, {
+            method: 'POST',
+            headers: shipdayHeaders,
+            body: JSON.stringify({
+              startTime: start.toISOString(),
+              endTime: now.toISOString(),
+              startCursor,
+              endCursor: startCursor + pageSize,
+            }),
+          })
+          if (!histRes.ok) break
+          const batch = await histRes.json()
+          if (!Array.isArray(batch) || batch.length === 0) break
+          queriedFresh = true
+          for (const item of batch) freshHist.push(item as Record<string, unknown>)
+          if (batch.length < pageSize) break
+          startCursor += pageSize
+        }
+
+        if (freshHist.length > 0) {
+          // Merge fresh query results onto cached history so partial rate limits never drop older rows
+          const mergedHist = new Map<string, Record<string, unknown>>()
+          for (const rec of histAll) {
+            const key = String(rec.orderId ?? rec.orderNumber ?? Math.random())
+            mergedHist.set(key, rec)
+          }
+          for (const rec of freshHist) {
+            const key = String(rec.orderId ?? rec.orderNumber ?? Math.random())
+            mergedHist.set(key, rec)
+          }
+          histAll = Array.from(mergedHist.values())
+        }
+      }
 
       const byId = new Map<string, Record<string, unknown>>()
-      for (const item of [...(Array.isArray(activeData) ? activeData : []), ...(Array.isArray(histData) ? histData : [])]) {
+      for (const rec of histAll) {
+        const key = String(rec.orderId ?? rec.orderNumber ?? Math.random())
+        byId.set(key, rec)
+      }
+      for (const item of Array.isArray(activeData) ? activeData : []) {
         const rec = item as Record<string, unknown>
         const key = String(rec.orderId ?? rec.orderNumber ?? Math.random())
-        if (!byId.has(key)) byId.set(key, rec)
+        const existing = byId.get(key) ?? {}
+        byId.set(key, { ...existing, ...rec })
+      }
+
+      const finalOrders = Array.from(byId.values())
+      if (queriedFresh || (Array.isArray(activeData) && activeData.length > 0 && cachedHist)) {
+        await writeCacheFile(supabase, ORDERS_CACHE_PATH, finalOrders)
       }
 
       return jsonResponse({
         success: true,
+        cached: !queriedFresh && Boolean(cachedHist),
         activeCount: Array.isArray(activeData) ? activeData.length : 0,
-        orders: Array.from(byId.values()),
+        orders: finalOrders,
       })
     }
 
-    // 2. Fetch live carriers from Shipday (read-only)
+    // 2. Fetch live carriers from Shipday with Supabase Storage backup
     if (action === 'fetch_carriers') {
       const res = await fetch(`${SHIPDAY_BASE}/carriers`, { headers: shipdayHeaders })
-      if (!res.ok) {
-        return jsonResponse({ error: await res.text() }, res.status)
+      if (res.ok) {
+        const carriers = await res.json()
+        if (Array.isArray(carriers) && carriers.length > 0) {
+          await writeCacheFile(supabase, CARRIERS_CACHE_PATH, carriers)
+          return jsonResponse({ success: true, carriers })
+        }
       }
-      const carriers = await res.json()
-      return jsonResponse({ success: true, carriers })
+      const cached = await readCacheFile<Record<string, unknown>>(supabase, CARRIERS_CACHE_PATH)
+      if (cached && cached.items.length > 0) {
+        return jsonResponse({ success: true, cached: true, carriers: cached.items })
+      }
+      return jsonResponse({ error: await res.text() }, res.status)
     }
 
     // 3. Push an existing/manual order to Shipday and save shipday_order_id in Supabase
@@ -141,8 +245,10 @@ Deno.serve(async (req) => {
         await supabase
           .from('orders')
           .update({
-            courier_stage: 'accepted',
+            courier_stage: 'to_pickup',
             shipday_status: 'ASSIGNED',
+            courier_name: carrierName || null,
+            courier_phone: carrierPhone || null,
             shipday_driver_name: carrierName || null,
             shipday_driver_phone: carrierPhone || null,
           })

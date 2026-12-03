@@ -12,6 +12,14 @@ import {
   INITIAL_TICKETS,
   INITIAL_ZONES,
 } from '@/data/mockData'
+import {
+  loadCachedShipdayCarriers,
+  loadCachedShipdayOrders,
+  mergeShipdayOrderLists,
+  mergeUnifiedOrders,
+  saveCachedShipdayCarriers,
+  saveCachedShipdayOrders,
+} from '@/lib/orderHelpers'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { shipdayService } from '@/services/shipdayService'
 import { supabaseService } from '@/services/supabaseService'
@@ -148,6 +156,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const refreshFromDb = useCallback(async () => {
     if (!isSupabaseConfigured) return
     setLoadingDb(true)
+    const cachedSdOrders = loadCachedShipdayOrders()
+    const cachedSdCarriers = loadCachedShipdayCarriers()
+
     try {
       const liveOrders = await supabaseService.fetchOrders()
       const [liveRestaurants, liveMenuItems, liveCustomers, liveCouriers] =
@@ -157,24 +168,50 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           supabaseService.fetchCustomers(liveOrders),
           supabaseService.fetchCouriers(),
         ])
-      setOrders(liveOrders)
       setPartners(liveRestaurants)
       setMenuItems(liveMenuItems)
       setCustomers(liveCustomers)
-      if (liveCouriers && liveCouriers.length > 0) {
-        setCouriers(liveCouriers)
-      }
 
-      // Fetch live Shipday orders & carriers via secure Edge Function (silent fallback if not deployed yet)
+      // Hydrate immediately with cached Shipday orders so rate-limits never drop history back down
+      let effectiveSdOrders = cachedSdOrders
+      let unifiedOrders: Order[] = mergeUnifiedOrders(liveOrders, effectiveSdOrders)
+      setOrders(unifiedOrders)
+
       try {
-        const [sdOrders, sdCarriers] = await Promise.all([
-          shipdayService.fetchLiveOrders(),
-          shipdayService.fetchCarriers(),
-        ])
-        if (sdOrders.length > 0) setShipdayOrders(sdOrders)
-        if (sdCarriers.length > 0) setCouriers(sdCarriers)
-      } catch {
-        // Edge Function not yet deployed; Supabase data continues smoothly
+        const freshSdOrders = await shipdayService.fetchLiveOrders()
+        effectiveSdOrders = mergeShipdayOrderLists(cachedSdOrders, freshSdOrders)
+        if (effectiveSdOrders.length > 0) {
+          saveCachedShipdayOrders(effectiveSdOrders)
+        }
+        setShipdayOrders(effectiveSdOrders)
+        unifiedOrders = mergeUnifiedOrders(liveOrders, effectiveSdOrders)
+      } catch (sdOrderErr) {
+        if (cachedSdOrders.length === 0) {
+          const msg = sdOrderErr instanceof Error ? sdOrderErr.message : 'Shipday orders sync skipped'
+          toast.warning('Could not sync Shipday orders', { description: msg })
+        }
+      }
+      setOrders(unifiedOrders)
+
+      try {
+        const sdCarriers = await shipdayService.fetchCarriers(unifiedOrders)
+        if (sdCarriers.length > 0) {
+          saveCachedShipdayCarriers(sdCarriers)
+          setCouriers(sdCarriers)
+        } else if (cachedSdCarriers.length > 0) {
+          setCouriers(cachedSdCarriers)
+        } else if (liveCouriers && liveCouriers.length > 0) {
+          setCouriers(liveCouriers)
+        }
+      } catch (sdCarrierErr) {
+        if (cachedSdCarriers.length > 0) {
+          setCouriers(cachedSdCarriers)
+        } else if (liveCouriers && liveCouriers.length > 0) {
+          setCouriers(liveCouriers)
+        } else {
+          const msg = sdCarrierErr instanceof Error ? sdCarrierErr.message : 'Shipday carriers sync skipped'
+          toast.warning('Could not sync Shipday couriers', { description: msg })
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch from Supabase'
@@ -252,6 +289,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const updateOrder: DashboardContextValue['updateOrder'] = (updated) => {
     const nextOrder: Order = { ...updated, updatedAt: nowStamp() }
     setOrders((prev) => prev.map((o) => (o.id === updated.id ? nextOrder : o)))
+    if (updated.id.startsWith('sd-')) {
+      toast.info('Shipday POS order updated locally')
+      return
+    }
     void supabaseService
       .updateOrder(nextOrder)
       .then(() => {
@@ -266,6 +307,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }
 
   const deleteOrder: DashboardContextValue['deleteOrder'] = (orderId) => {
+    if (orderId.startsWith('sd-')) {
+      toast.error('Shipday POS orders cannot be deleted from the admin dashboard')
+      return
+    }
     const target = orders.find((o) => o.id === orderId)
     setOrders((prev) => prev.filter((o) => o.id !== orderId))
     void supabaseService
@@ -284,6 +329,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const updateOrderStatus: DashboardContextValue['updateOrderStatus'] = (orderId, status) => {
     const target = orders.find((o) => o.id === orderId)
     if (!target) return
+    if (orderId.startsWith('sd-')) {
+      toast.info('Status for Shipday-origin orders syncs directly from Shipday driver updates')
+      return
+    }
     setOrders((prev) =>
       prev.map((o) =>
         o.id === orderId
@@ -314,6 +363,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     const courier = couriers.find((c) => c.id === courierId)
     if (!order || !courier) return
 
+    const isShipdayOnly = order.id.startsWith('sd-')
     const nextStatus: OrderStatus = order.status === 'Pending' ? 'Assigned' : order.status
     setOrders((prev) =>
       prev.map((o) =>
@@ -322,7 +372,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
               ...o,
               courierId: courier.id,
               courierName: courier.fullName,
-              vehicleTier: courier.vehicleType,
+              courierPhone: courier.phone,
+              vehicleTier: courier.isShipdaySynced ? undefined : courier.vehicleType,
+              vehicleLabel: courier.vehicleLabel,
               status: nextStatus,
               updatedAt: nowStamp(),
             }
@@ -336,27 +388,34 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           : c
       )
     )
-    void supabaseService
-      .updateOrderStatus(orderId, nextStatus, order.dropoffAddress, courier.id, courier.fullName)
-      .then(async () => {
-        if (order.shipdayOrderId) {
-          try {
-            await shipdayService.assignCarrierInShipday({
-              shipdayOrderId: order.shipdayOrderId,
-              carrierId: courier.id,
-              carrierName: courier.fullName,
-              carrierPhone: courier.phone,
-              supabaseOrderId: order.id,
-            })
-          } catch {
-            // Shipday assignment optional if Edge Function is not deployed yet
-          }
-        }
+
+    void (async () => {
+      if (!isShipdayOnly) {
+        await supabaseService.updateOrderStatus(
+          orderId,
+          nextStatus,
+          order.dropoffAddress,
+          courier.id,
+          courier.fullName,
+          courier.phone
+        )
+      }
+      if (order.shipdayOrderId) {
+        await shipdayService.assignCarrierInShipday({
+          shipdayOrderId: order.shipdayOrderId,
+          carrierId: courier.id,
+          carrierName: courier.fullName,
+          carrierPhone: courier.phone,
+          supabaseOrderId: isShipdayOnly ? undefined : order.id,
+        })
+      }
+    })()
+      .then(() => {
         recordLog('Dispatched Courier', 'Live Dispatch', order.orderNumber, `Assigned ${courier.fullName} (${courier.vehicleType})`)
         toast.success(`${courier.fullName} assigned to ${order.orderNumber}`)
       })
       .catch((err) => {
-        toast.error('Failed to dispatch courier in Supabase', {
+        toast.error('Failed to dispatch courier', {
           description: err instanceof Error ? err.message : undefined,
         })
       })
@@ -371,7 +430,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setOrders((prev) =>
           prev.map((o) =>
             o.id === orderId
-              ? { ...o, shipdayOrderId: sdId, restaurantStage: 'ACTIVE' }
+              ? {
+                  ...o,
+                  shipdayOrderId: sdId,
+                  sourceOrigin: 'Synced',
+                  restaurantStage: 'preparing',
+                }
               : o
           )
         )
@@ -389,9 +453,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }
 
   const bulkUpdateOrderStatus: DashboardContextValue['bulkUpdateOrderStatus'] = (orderIds, status) => {
+    const dbIds = orderIds.filter((id) => !id.startsWith('sd-'))
+    if (dbIds.length === 0) {
+      toast.info('Bulk Supabase status updates only apply to App / Synced orders')
+      return
+    }
     setOrders((prev) =>
       prev.map((o) =>
-        orderIds.includes(o.id)
+        dbIds.includes(o.id)
           ? {
               ...o,
               status,
@@ -402,10 +471,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       )
     )
     void Promise.all(
-      orderIds.map((id) => supabaseService.updateOrderStatus(id, status))
+      dbIds.map((id) => supabaseService.updateOrderStatus(id, status))
     ).then(() => {
-      recordLog('Bulk Status Update', 'Orders', `${orderIds.length} orders`, `Updated selected orders to ${status}`)
-      toast.success(`${orderIds.length} orders updated to ${status}`)
+      recordLog('Bulk Status Update', 'Orders', `${dbIds.length} orders`, `Updated selected orders to ${status}`)
+      toast.success(`${dbIds.length} orders updated to ${status}`)
     })
   }
 

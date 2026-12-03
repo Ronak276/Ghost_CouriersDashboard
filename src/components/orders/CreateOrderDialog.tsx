@@ -79,7 +79,7 @@ export function CreateOrderDialog({
       setPartnerName(editOrder.partnerName)
       setDropoffAddress(editOrder.dropoffAddress)
       setZone(editOrder.zone)
-      setVehicleTier(editOrder.vehicleTier)
+      setVehicleTier(editOrder.vehicleTier ?? 'E-Bike')
       setCourierId(editOrder.courierId ?? 'unassigned')
       setSelectedItems([])
       setItemsSummary(editOrder.itemsSummary)

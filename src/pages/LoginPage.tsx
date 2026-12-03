@@ -12,8 +12,8 @@ export function LoginPage() {
   const { login, loginAsDemo } = useAuth()
 
   const [email, setEmail] = useState('admin@ghostcouriers.com')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
+  const [password, setPassword] = useState('GhostAdmin@2026')
+  const [showPassword, setShowPassword] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -10,6 +10,8 @@ export type VehicleType = 'E-Bike' | 'Cargo Bike' | 'Car' | 'Scooter'
 export type CourierStatus = 'Active' | 'On Delivery' | 'Offline' | 'Suspended'
 export type CourierShift = 'AM' | 'PM' | 'ALL'
 
+export type OrderSourceOrigin = 'Synced' | 'App Only' | 'Shipday'
+
 export interface Order {
   id: string
   orderNumber: string
@@ -19,25 +21,40 @@ export interface Order {
   partnerId?: string
   partnerName: string
   pickupAddress: string
+  pickupPhone?: string
   dropoffAddress: string
   zone: string
   courierId?: string | null
   courierName?: string | null
-  vehicleTier: VehicleType
+  courierPhone?: string | null
+  vehicleTier?: VehicleType
+  vehicleLabel?: string
   itemsSummary: string
   orderTotal: number
   deliveryFee: number
   tipAmount: number
+  taxAmount?: number
+  discountAmount?: number
+  driverPayment?: number
+  distanceMiles?: number
+  /** When true, orderTotal is already the grand total charged (no extra fee/tip addition). */
+  isGrandTotal?: boolean
   etaMinutes: number
   status: OrderStatus
   // Shipday & Live Fulfillment Fields
+  sourceOrigin?: OrderSourceOrigin
+  orderSource?: string
   shipdayOrderId?: string
   trackingLink?: string
   paymentMethod?: string
   deliveryInstruction?: string
+  dispatcherNote?: string
   restaurantStage?: string
   courierStage?: string
   expectedDeliveryTime?: string
+  pickedUpAt?: string
+  deliveredAt?: string
+  placedAtMs?: number
   placedAt: string
   updatedAt: string
 }
@@ -57,12 +74,25 @@ export interface Courier {
   email: string
   phone: string
   vehicleType: VehicleType
+  vehicleLabel?: string
+  vehiclePlate?: string
   assignedZone: string
   shift: CourierShift
   rating: number
   completedDeliveries: number
   activeOrders: number
+  totalEarnings?: number
+  totalDistanceMiles?: number
   status: CourierStatus
+  photoUrl?: string
+  codeName?: string
+  areaId?: string
+  companyId?: string
+  isOnShift?: boolean
+  isActiveAccount?: boolean
+  isShipdaySynced?: boolean
+  lat?: number
+  lng?: number
 }
 
 export interface Partner {

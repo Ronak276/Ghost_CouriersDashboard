@@ -10,6 +10,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useDashboard } from '@/context/DashboardContext'
+import { getOrderGrandTotal } from '@/lib/orderHelpers'
 import type { Customer } from '@/types'
 
 interface CustomerDetailSheetProps {
@@ -148,7 +149,7 @@ export function CustomerDetailSheet({
                     <div className="mt-2 flex items-center justify-between border-t border-[#e6dfd6] pt-2 text-[11px] text-[#6a625a]">
                       <span>{ord.placedAt}</span>
                       <span className="font-bold text-[#211c18]">
-                        ${(ord.orderTotal + ord.deliveryFee + ord.tipAmount).toFixed(2)}
+                        ${getOrderGrandTotal(ord).toFixed(2)}
                       </span>
                     </div>
                   </div>

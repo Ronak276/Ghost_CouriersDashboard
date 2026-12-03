@@ -1,4 +1,6 @@
+import { formatDenverStamp, getOrderGrandTotal, inferDenverZone } from '@/lib/orderHelpers'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import { mapShipdayStateToStatus } from '@/services/shipdayService'
 import type {
   AppSettings,
   AuditLogEntry,
@@ -40,25 +42,33 @@ function formatAddressJson(raw: unknown): string {
 
 function formatEpochMs(ms: number | string | null | undefined): string {
   const num = typeof ms === 'string' ? Number(ms) : ms
-  if (!num || Number.isNaN(num)) return new Date().toISOString().slice(0, 16).replace('T', ' ')
-  const d = new Date(num)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  if (!num || Number.isNaN(num)) return formatDenverStamp(Date.now())
+  return formatDenverStamp(num)
 }
 
-function mapStagesToOrderStatus(restaurantStage?: string | null, courierStage?: string | null): OrderStatus {
+function mapStagesToOrderStatus(
+  restaurantStage?: string | null,
+  courierStage?: string | null,
+  shipdayStatus?: string | null
+): OrderStatus {
   const rs = (restaurantStage ?? '').toLowerCase()
   const cs = (courierStage ?? '').toLowerCase()
   if (rs === 'cancelled' || cs === 'cancelled' || rs === 'rejected' || cs === 'rejected') {
     return 'Cancelled'
   }
+  if (shipdayStatus) {
+    return mapShipdayStateToStatus(shipdayStatus)
+  }
   if (cs === 'delivered' || rs === 'completed' || rs === 'delivered') return 'Delivered'
   if (cs === 'in_transit' || cs === 'en_route' || cs === 'arriving') return 'In Transit'
   if (cs === 'picked_up') return 'Picked Up'
-  if (cs === 'accepted' || cs === 'assigned' || rs === 'ready' || rs === 'preparing') return 'Assigned'
+  if (cs === 'to_pickup' || cs === 'accepted' || cs === 'assigned' || rs === 'ready' || rs === 'preparing') {
+    return 'Assigned'
+  }
   return 'Pending'
 }
 
+/** Keeps stages 100% compatible with Ghost_App PostgreSQL CHECK constraints. */
 function mapOrderStatusToStages(status: OrderStatus): {
   restaurant_stage: string
   courier_stage: string
@@ -67,15 +77,15 @@ function mapOrderStatusToStages(status: OrderStatus): {
     case 'Pending':
       return { restaurant_stage: 'new', courier_stage: 'offered' }
     case 'Assigned':
-      return { restaurant_stage: 'preparing', courier_stage: 'accepted' }
+      return { restaurant_stage: 'preparing', courier_stage: 'to_pickup' }
     case 'Picked Up':
       return { restaurant_stage: 'ready', courier_stage: 'picked_up' }
     case 'In Transit':
-      return { restaurant_stage: 'ready', courier_stage: 'in_transit' }
+      return { restaurant_stage: 'ready', courier_stage: 'picked_up' }
     case 'Delivered':
       return { restaurant_stage: 'completed', courier_stage: 'delivered' }
     case 'Cancelled':
-      return { restaurant_stage: 'cancelled', courier_stage: 'cancelled' }
+      return { restaurant_stage: 'rejected', courier_stage: 'offered' }
   }
 }
 
@@ -131,9 +141,28 @@ export const supabaseService = {
           ? (row.address as Record<string, unknown>)
           : {}
       const parsed = parseOrderItems(row.items)
-      const status = mapStagesToOrderStatus(row.restaurant_stage, row.courier_stage)
+      const status = mapStagesToOrderStatus(
+        row.restaurant_stage,
+        row.courier_stage,
+        row.shipday_status
+      )
       const totalDollars = Number(row.total ?? 0) / 100
       const tipDollars = Number(row.tip ?? 0) / 100
+      const formattedDropoff = formatAddressJson(row.address)
+      const trackingUrl =
+        (row.tracking_url ? String(row.tracking_url) : '') ||
+        (row.tracking_link ? String(row.tracking_link) : '') ||
+        (addrObj.tracking_link as string) ||
+        undefined
+      const courierName =
+        (row.courier_name ? String(row.courier_name) : '') ||
+        (row.shipday_driver_name ? String(row.shipday_driver_name) : '') ||
+        (addrObj.courier_name as string) ||
+        null
+      const courierPhone =
+        (row.courier_phone ? String(row.courier_phone) : '') ||
+        (row.shipday_driver_phone ? String(row.shipday_driver_phone) : '') ||
+        null
 
       return {
         id: String(row.id),
@@ -149,41 +178,40 @@ export const supabaseService = {
         partnerId: parsed.partnerId,
         partnerName: parsed.partnerName,
         pickupAddress: 'Denver Partner Kitchen',
-        dropoffAddress: formatAddressJson(row.address),
-        zone: (addrObj.neighborhood as string) || (addrObj.city as string) || 'Denver',
+        dropoffAddress: formattedDropoff,
+        zone: inferDenverZone(
+          formattedDropoff,
+          (addrObj.neighborhood as string) || (addrObj.city as string) || 'Denver'
+        ),
         courierId: (addrObj.courier_id as string) ?? null,
-        courierName:
-          (row.shipday_driver_name as string) ||
-          (addrObj.courier_name as string) ||
-          null,
-        vehicleTier: 'E-Bike',
+        courierName,
+        courierPhone,
+        vehicleTier: (addrObj.vehicle_tier as Order['vehicleTier']) || undefined,
         itemsSummary: parsed.summary,
-        orderTotal: Math.max(0, totalDollars - tipDollars),
+        orderTotal: totalDollars,
         deliveryFee: 0,
         tipAmount: tipDollars,
+        isGrandTotal: true,
         etaMinutes: status === 'Delivered' || status === 'Cancelled' ? 0 : 25,
         status,
+        sourceOrigin: row.shipday_order_id ? 'Synced' : 'App Only',
         shipdayOrderId:
           (row.shipday_order_id ? String(row.shipday_order_id) : '') ||
           (addrObj.shipday_order_id as string) ||
           undefined,
-        trackingLink:
-          (row.tracking_link ? String(row.tracking_link) : '') ||
-          (addrObj.tracking_link as string) ||
-          undefined,
+        trackingLink: trackingUrl,
         paymentMethod: row.payment_method ? String(row.payment_method) : 'Card',
         deliveryInstruction:
           (addrObj.instructions as string) ||
           (addrObj.delivery_instruction as string) ||
           undefined,
-        restaurantStage:
-          (row.shipday_status as string) ||
-          (row.restaurant_stage ? String(row.restaurant_stage) : 'new'),
+        restaurantStage: row.restaurant_stage ? String(row.restaurant_stage) : 'new',
         courierStage: row.courier_stage ? String(row.courier_stage) : 'offered',
         expectedDeliveryTime:
           (row.expected_delivery_time as string) ||
           (addrObj.expected_delivery_time as string) ||
           undefined,
+        placedAtMs: Number(row.created_at) || Date.now(),
         placedAt: formatEpochMs(row.created_at),
         updatedAt: formatEpochMs(row.created_at),
       }
@@ -193,7 +221,7 @@ export const supabaseService = {
   async createOrder(order: Order): Promise<void> {
     if (!supabase) return
     const stages = mapOrderStatusToStages(order.status)
-    const totalCents = Math.round((order.orderTotal + order.deliveryFee + order.tipAmount) * 100)
+    const totalCents = Math.round(getOrderGrandTotal(order) * 100)
     const tipCents = Math.round(order.tipAmount * 100)
 
     const { error } = await supabase.from('orders').insert({
@@ -226,6 +254,10 @@ export const supabaseService = {
       payment_method: order.paymentMethod || 'Card',
       restaurant_stage: stages.restaurant_stage,
       courier_stage: stages.courier_stage,
+      courier_name: order.courierName ?? null,
+      shipday_driver_name: order.courierName ?? null,
+      tracking_url: order.trackingLink ?? null,
+      tracking_link: order.trackingLink ?? null,
       created_at: Date.now(),
     })
     if (error) throw error
@@ -236,7 +268,8 @@ export const supabaseService = {
     status: OrderStatus,
     existingAddress?: string,
     courierId?: string | null,
-    courierName?: string | null
+    courierName?: string | null,
+    courierPhone?: string | null
   ): Promise<void> {
     if (!supabase) return
     const stages = mapOrderStatusToStages(status)
@@ -245,6 +278,12 @@ export const supabaseService = {
       courier_stage: stages.courier_stage,
     }
     if (courierId !== undefined || courierName !== undefined) {
+      payload.courier_name = courierName ?? null
+      payload.shipday_driver_name = courierName ?? null
+      if (courierPhone !== undefined) {
+        payload.courier_phone = courierPhone ?? null
+        payload.shipday_driver_phone = courierPhone ?? null
+      }
       const { data: current } = await supabase
         .from('orders')
         .select('address')
@@ -268,7 +307,7 @@ export const supabaseService = {
   async updateOrder(order: Order): Promise<void> {
     if (!supabase) return
     const stages = mapOrderStatusToStages(order.status)
-    const totalCents = Math.round((order.orderTotal + order.deliveryFee + order.tipAmount) * 100)
+    const totalCents = Math.round(getOrderGrandTotal(order) * 100)
     const tipCents = Math.round(order.tipAmount * 100)
     const { data: current } = await supabase
       .from('orders')
@@ -308,8 +347,8 @@ export const supabaseService = {
         },
         email: order.customerPhone.includes('@') ? order.customerPhone : null,
         payment_method: order.paymentMethod || 'Card',
-        restaurant_stage: order.restaurantStage || stages.restaurant_stage,
-        courier_stage: order.courierStage || stages.courier_stage,
+        restaurant_stage: stages.restaurant_stage,
+        courier_stage: stages.courier_stage,
       })
       .eq('id', order.id)
     if (error) throw error

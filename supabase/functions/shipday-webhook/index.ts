@@ -15,16 +15,16 @@ function mapShipdayEventToStages(eventRaw: string): {
     return { restaurant_stage: 'completed', courier_stage: 'delivered', shipday_status: ev }
   }
   if (ev.includes('ONTHEWAY') || ev.includes('IN_TRANSIT') || ev.includes('READY_TO_DELIVER')) {
-    return { restaurant_stage: 'ready', courier_stage: 'in_transit', shipday_status: ev }
+    return { restaurant_stage: 'ready', courier_stage: 'picked_up', shipday_status: ev }
   }
   if (ev.includes('PICKED_UP') || ev.includes('PICKEDUP')) {
     return { restaurant_stage: 'ready', courier_stage: 'picked_up', shipday_status: ev }
   }
-  if (ev.includes('ACCEPTED') || ev.includes('ASSIGNED') || ev.includes('STARTED')) {
-    return { restaurant_stage: 'preparing', courier_stage: 'accepted', shipday_status: ev }
+  if (ev.includes('STARTED') || ev.includes('ACCEPTED') || (ev.includes('ASSIGNED') && !ev.includes('NOT_ASSIGNED')) || ev.includes('NOT_STARTED')) {
+    return { restaurant_stage: 'preparing', courier_stage: 'to_pickup', shipday_status: ev }
   }
   if (ev.includes('FAILED') || ev.includes('CANCEL') || ev.includes('DELETED')) {
-    return { restaurant_stage: 'cancelled', courier_stage: 'cancelled', shipday_status: ev }
+    return { restaurant_stage: 'rejected', courier_stage: 'offered', shipday_status: ev }
   }
   return { restaurant_stage: 'new', courier_stage: 'offered', shipday_status: ev || 'UPDATED' }
 }
@@ -76,10 +76,18 @@ Deno.serve(async (req) => {
       shipday_status: stages.shipday_status,
     }
     if (shipdayOrderId) updatePayload.shipday_order_id = shipdayOrderId
-    if (trackingUrl) updatePayload.tracking_link = trackingUrl
-    if (carrier.name) updatePayload.shipday_driver_name = String(carrier.name)
+    if (trackingUrl) {
+      updatePayload.tracking_url = trackingUrl
+      updatePayload.tracking_link = trackingUrl
+    }
+    if (carrier.name) {
+      updatePayload.courier_name = String(carrier.name)
+      updatePayload.shipday_driver_name = String(carrier.name)
+    }
     if (carrier.phoneNumber || carrier.phone) {
-      updatePayload.shipday_driver_phone = String(carrier.phoneNumber ?? carrier.phone)
+      const phone = String(carrier.phoneNumber ?? carrier.phone)
+      updatePayload.courier_phone = phone
+      updatePayload.shipday_driver_phone = phone
     }
 
     if (shipdayOrderId) {

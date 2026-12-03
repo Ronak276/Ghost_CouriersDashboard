@@ -29,7 +29,9 @@ export function AssignCourierDialog({
 
   if (!order) return null
 
-  const available = couriers.filter((c) => c.status !== 'Suspended')
+  const available = [...couriers]
+    .filter((c) => c.status !== 'Suspended')
+    .sort((a, b) => Number(Boolean(b.isOnShift)) - Number(Boolean(a.isOnShift)))
 
   const handleAssign = () => {
     if (!selectedId) return
@@ -43,7 +45,7 @@ export function AssignCourierDialog({
       <SheetContent className="w-full overflow-y-auto border-l border-[#e6dfd6] bg-white sm:max-w-md">
         <SheetHeader className="pb-2">
           <SheetTitle className="text-base font-bold text-[#211c18]">
-            Dispatch Courier — {order.orderNumber}
+            Assign Carrier — {order.orderNumber}
           </SheetTitle>
           <SheetDescription className="text-xs text-[#6a625a]">
             {order.partnerName} → {order.customerName} ({order.zone})
@@ -71,14 +73,23 @@ export function AssignCourierDialog({
                       <span className="text-sm font-semibold text-[#211c18]">
                         {courier.fullName}
                       </span>
-                      <span className="rounded border border-[#e6dfd6] bg-[#f8f6f2] px-1.5 py-0.5 text-[10px] font-medium text-[#6a625a]">
-                        {courier.vehicleType}
+                      <span
+                        className={cn(
+                          'rounded border px-1.5 py-0.5 text-[10px] font-medium',
+                          courier.isOnShift
+                            ? 'border-[#b8dec8] bg-[#edf9f2] text-[#216446]'
+                            : 'border-[#e6dfd6] bg-[#f8f6f2] text-[#6a625a]'
+                        )}
+                      >
+                        {courier.isOnShift
+                          ? 'On Shift'
+                          : courier.vehicleLabel || (courier.isShipdaySynced ? `ID #${courier.id}` : courier.vehicleType)}
                       </span>
                     </div>
                     <div className="mt-1 flex items-center gap-3 text-xs text-[#6a625a]">
                       <span className="flex items-center gap-1">
                         <MapPin className="h-3 w-3" />
-                        {courier.assignedZone}
+                        {courier.completedDeliveries} done
                       </span>
                       <span className="flex items-center gap-1">
                         <Bike className="h-3 w-3" />
@@ -87,7 +98,7 @@ export function AssignCourierDialog({
                     </div>
                   </div>
                   <span className="text-xs font-semibold text-[#216446]">
-                    ★ {courier.rating.toFixed(2)}
+                    ${(courier.totalEarnings ?? 0).toFixed(0)}
                   </span>
                 </button>
               )

@@ -39,7 +39,7 @@ export const NAV_ITEMS = [
   { label: 'Orders', path: '/orders', icon: Package },
   { label: 'Partners', path: '/partners', icon: Store },
   { label: 'Live Dispatch', path: '/dispatch', icon: Navigation },
-  { label: 'Couriers', path: '/couriers', icon: Bike },
+  { label: 'Carriers', path: '/couriers', icon: Bike },
   { label: 'Zones & Rates', path: '/zones', icon: MapPin },
   { label: 'Fleet & Gear', path: '/fleet', icon: Wrench },
   { label: 'Payouts', path: '/payouts', icon: Wallet },
@@ -78,7 +78,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
     <aside
       className={cn(
         'flex h-screen shrink-0 flex-col border-r border-[#e6dfd6] bg-white transition-all duration-200',
-        collapsed ? 'w-[68px]' : 'w-[228px]'
+        collapsed ? 'w-[64px]' : 'w-[208px]'
       )}
     >
       {/* Top Logo */}

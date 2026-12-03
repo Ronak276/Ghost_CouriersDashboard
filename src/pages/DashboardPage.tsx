@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDashboard } from '@/context/DashboardContext'
+import { getOrderGrandTotal } from '@/lib/orderHelpers'
 import { HOURLY_DELIVERY_VOLUME, WEEKLY_ORDER_METRICS } from '@/data/mockData'
 import type { Order } from '@/types'
 
@@ -55,7 +56,7 @@ export function DashboardPage() {
   ).length
   const totalRevenue = orders
     .filter((o) => o.status !== 'Cancelled')
-    .reduce((acc, o) => acc + o.orderTotal + o.deliveryFee, 0)
+    .reduce((acc, o) => acc + getOrderGrandTotal(o), 0)
   const onlineCouriers = couriers.filter(
     (c) => c.status === 'Active' || c.status === 'On Delivery'
   ).length
@@ -450,7 +451,7 @@ export function DashboardPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-xs font-semibold text-[#211c18]">
-                    ${(ord.orderTotal + ord.deliveryFee + ord.tipAmount).toFixed(2)}
+                    ${getOrderGrandTotal(ord).toFixed(2)}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={ord.status} />

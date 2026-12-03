@@ -29,6 +29,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useDashboard } from '@/context/DashboardContext'
+import { getOrderGrandTotal, getOrderSubtotal } from '@/lib/orderHelpers'
 import { cn } from '@/lib/utils'
 import type { Order, OrderStatus } from '@/types'
 
@@ -52,6 +53,9 @@ export function OrderDetailSheet({
   if (!order) return null
 
   const activeIdx = STEPS.indexOf(order.status)
+  const isShipdayOnly = order.id.startsWith('sd-')
+  const subtotal = getOrderSubtotal(order)
+  const grandTotal = getOrderGrandTotal(order)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -111,25 +115,32 @@ export function OrderDetailSheet({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6a625a]">
-                Update Status
+                {isShipdayOnly ? 'Order Status (Shipday)' : 'Update Status'}
               </span>
-              <Select
-                value={order.status}
-                onValueChange={(v) => updateOrderStatus(order.id, v as OrderStatus)}
-              >
-                <SelectTrigger className="h-9 rounded-md border-[#e6dfd6] bg-white text-xs font-medium">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
-                  {(['Pending', 'Assigned', 'Picked Up', 'In Transit', 'Delivered', 'Cancelled'] as OrderStatus[]).map(
-                    (st) => (
-                      <SelectItem key={st} value={st} className="text-xs">
-                        {st}
-                      </SelectItem>
-                    )
-                  )}
-                </SelectContent>
-              </Select>
+              {isShipdayOnly ? (
+                <div className="flex h-9 items-center justify-between rounded-md border border-[#e6dfd6] bg-[#fcfbfa] px-3 text-xs font-medium text-[#211c18]">
+                  <span>{order.status}</span>
+                  <span className="text-[10px] text-[#6a625a]">Auto-sync</span>
+                </div>
+              ) : (
+                <Select
+                  value={order.status}
+                  onValueChange={(v) => updateOrderStatus(order.id, v as OrderStatus)}
+                >
+                  <SelectTrigger className="h-9 rounded-md border-[#e6dfd6] bg-white text-xs font-medium">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-md border-[#e6dfd6] bg-white">
+                    {(['Pending', 'Assigned', 'Picked Up', 'In Transit', 'Delivered', 'Cancelled'] as OrderStatus[]).map(
+                      (st) => (
+                        <SelectItem key={st} value={st} className="text-xs">
+                          {st}
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -150,10 +161,15 @@ export function OrderDetailSheet({
 
           {/* Shipday & Fulfillment Telemetry Card */}
           <div className="space-y-2.5 rounded-md border border-[#e6dfd6] bg-[#fcfbfa] p-3.5 text-xs">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-semibold text-[#211c18]">
                 <Truck className="h-3.5 w-3.5 text-[#c83c14]" />
                 Shipday Fulfillment
+                {(order.orderSource || order.sourceOrigin) && (
+                  <span className="rounded border border-[#e6dfd6] bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#6a625a]">
+                    {order.orderSource || order.sourceOrigin}
+                  </span>
+                )}
               </span>
               {order.shipdayOrderId ? (
                 <span className="rounded border border-[#e6dfd6] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#211c18]">
@@ -184,6 +200,40 @@ export function OrderDetailSheet({
                   {order.courierStage ?? 'offered'}
                 </span>
               </div>
+              {order.distanceMiles != null && (
+                <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                  <span className="text-[#6a625a]">Distance:</span>{' '}
+                  <span className="font-semibold text-[#211c18]">
+                    {order.distanceMiles.toFixed(2)} mi
+                  </span>
+                </div>
+              )}
+              {order.driverPayment != null && (
+                <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                  <span className="text-[#6a625a]">Driver Pay:</span>{' '}
+                  <span className="font-semibold text-[#216446]">
+                    ${order.driverPayment.toFixed(2)}
+                  </span>
+                </div>
+              )}
+              {order.pickedUpAt && (
+                <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                  <span className="text-[#6a625a]">Picked Up:</span>{' '}
+                  <span className="font-semibold text-[#211c18]">
+                    {order.pickedUpAt}
+                  </span>
+                </div>
+              )}
+              {(order.deliveredAt || order.expectedDeliveryTime) && (
+                <div className="rounded border border-[#e6dfd6] bg-white px-2.5 py-1.5">
+                  <span className="text-[#6a625a]">
+                    {order.deliveredAt ? 'Delivered:' : 'Expected:'}
+                  </span>{' '}
+                  <span className="font-semibold text-[#211c18]">
+                    {order.deliveredAt ?? order.expectedDeliveryTime}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <span className="flex items-center gap-1.5 text-[#6a625a]">
@@ -223,6 +273,12 @@ export function OrderDetailSheet({
                   Pickup — {order.partnerName}
                 </div>
                 <div className="text-xs text-[#6a625a]">{order.pickupAddress}</div>
+                {order.pickupPhone && (
+                  <div className="mt-0.5 flex items-center gap-1 text-[11px] text-[#6a625a]">
+                    <Phone className="h-3 w-3" />
+                    {order.pickupPhone}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -251,9 +307,11 @@ export function OrderDetailSheet({
                 </div>
               </div>
             </div>
-            <span className="rounded border border-[#e6dfd6] bg-[#f8f6f2] px-2 py-0.5 text-[11px] font-medium text-[#211c18]">
-              {order.vehicleTier}
-            </span>
+            {(order.vehicleLabel || order.vehicleTier) && (
+              <span className="rounded border border-[#e6dfd6] bg-[#f8f6f2] px-2 py-0.5 text-[11px] font-medium text-[#211c18]">
+                {order.vehicleLabel || order.vehicleTier}
+              </span>
+            )}
           </div>
 
           {/* Items & Pricing */}
@@ -269,21 +327,31 @@ export function OrderDetailSheet({
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6a625a]">
                 <span>Items Subtotal</span>
-                <span>${order.orderTotal.toFixed(2)}</span>
+                <span>${subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-[#6a625a]">
                 <span>Delivery Fee</span>
                 <span>${order.deliveryFee.toFixed(2)}</span>
               </div>
+              {(order.taxAmount ?? 0) > 0 && (
+                <div className="flex justify-between text-[#6a625a]">
+                  <span>Tax</span>
+                  <span>${(order.taxAmount ?? 0).toFixed(2)}</span>
+                </div>
+              )}
+              {(order.discountAmount ?? 0) > 0 && (
+                <div className="flex justify-between text-[#216446]">
+                  <span>Discount</span>
+                  <span>-${(order.discountAmount ?? 0).toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#6a625a]">
                 <span>Courier Tip</span>
                 <span>${order.tipAmount.toFixed(2)}</span>
               </div>
               <div className="flex justify-between border-t border-[#e6dfd6] pt-1.5 font-bold text-[#211c18]">
                 <span>Total Charged</span>
-                <span>
-                  ${(order.orderTotal + order.deliveryFee + order.tipAmount).toFixed(2)}
-                </span>
+                <span>${grandTotal.toFixed(2)}</span>
               </div>
             </div>
           </div>
